@@ -1,0 +1,66 @@
+# ==========================================
+# Studio AI 4K / 8K Upscaler — Git Ignore
+# Giữ mã nguồn siêu nhẹ (< 1MB) khi đẩy lên GitHub
+# ==========================================
+
+# 1. Thư mục Portable cục bộ (chứa Python & PyTorch CUDA ~4.7GB)
+Upgrade4K_Portable/
+portable_build/
+
+# 2. Các file trọng số mô hình AI (*.pth, *.onnx, *.safetensors)
+# (Hệ thống đã có cơ chế tự động tải từ HuggingFace khi chạy)
+models/*
+!models/.gitkeep
+
+# 3. Thư mục dữ liệu ảnh người dùng (Inputs & Outputs)
+inputs/*
+!inputs/.gitkeep
+outputs/*
+!outputs/.gitkeep
+temp/
+
+# 4. Môi trường ảo Python & Bộ nhớ đệm (Cache)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# 5. File nén lưu trữ & Backup
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# 6. File nhật ký & Lỗi
+*.log
+
+# 7. Cấu hình IDE & Hệ điều hành
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini

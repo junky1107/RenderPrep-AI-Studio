@@ -1,0 +1,26 @@
+services:
+  upscaler4k:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ai-upscaler-4k:latest
+    container_name: upscaler-4k-app
+    ports:
+      - "7860:7860"
+    volumes:
+      - ./app:/app/app
+      - ./models:/app/models
+      - ./inputs:/app/inputs
+      - ./outputs:/app/outputs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      - PYTHONUNBUFFERED=1
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    restart: unless-stopped

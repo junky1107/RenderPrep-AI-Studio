@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio AI 4K Upscaler — Chuẩn Màu & Siêu Chi Tiết</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Ambient background glow elements -->
+  <div class="ambient-glow glow-1"></div>
+  <div class="ambient-glow glow-2"></div>
+  <div class="ambient-glow glow-3"></div>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header class="studio-header">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+          </svg>
+        </div>
+        <div class="logo-text">
+          <h1>ULTRA<span class="gradient-text">4K</span> PRO</h1>
+          <p class="subtitle">AI Super-Resolution • Zero Color Drift Studio</p>
+        </div>
+      </div>
+
+      <!-- Hardware & Status bar -->
+      <div class="hardware-badge" id="hardwareBadge">
+        <span class="status-dot"></span>
+        <span class="hw-text" id="hardwareStatus">Đang kiểm tra phần cứng...</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <div class="nav-tabs">
+      <button class="tab-btn active" id="tabSingle" onclick="switchTab('single')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <circle cx="8.5" cy="8.5" r="1.5"></circle>
+          <polyline points="21 15 16 10 5 21"></polyline>
+        </svg>
+        Nâng Cấp Ảnh Đơn
+      </button>
+      <button class="tab-btn" id="tabBatch" onclick="switchTab('batch')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+        </svg>
+        Xử Lý Hàng Loạt (Batch)
+      </button>
+      <button class="tab-btn" id="tabGallery" onclick="switchTab('gallery')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        Lịch Sử Xuất Ảnh 4K
+      </button>
+    </div>
+
+    <!-- MAIN VIEW: Single Image Upscaler -->
+    <main class="main-layout" id="viewSingle">
+      <!-- Left: Settings & Controls -->
+      <aside class="control-panel glass-card">
+        <div class="panel-section">
+          <h3 class="section-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            1. Mô Hình AI Siêu Phân Giải
+          </h3>
+          <div class="radio-group" id="modelSelection">
+            <label class="radio-card selected">
+              <input type="radio" name="model" value="4x-ultrasharp" checked>
+              <div class="radio-content">
+                <div class="radio-header">
+                  <span class="radio-label">4x-UltraSharp Pro</span>
+                  <span class="tag-badge ultra">Thủy Tinh & Pha Lê</span>
+                </div>
+                <p class="radio-desc">Tái tạo hoàn hảo chất liệu thủy tinh, ánh lóa specular kim cương, khúc xạ nước sắc sảo, không bị đục nhựa.</p>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="model" value="realesrgan-x4plus">
+              <div class="radio-content">
+                <div class="radio-header">
+                  <span class="radio-label">Real-ESRGAN x4+</span>
+                  <span class="tag-badge">Ảnh Đời Thường</span>
+                </div>
+                <p class="radio-desc">Tối ưu ảnh phong cảnh, chân dung, đồ vật bằng gỗ, vải vóc, da người.</p>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="model" value="realesr-general-x4v3">
+              <div class="radio-content">
+                <div class="radio-header">
+                  <span class="radio-label">General v3 Fast</span>
+                  <span class="tag-badge fast">3s Siêu Tốc</span>
+                </div>
+                <p class="radio-desc">Tốc độ cực nhanh (3 giây), khử nhiễu nén nhẹ nhàng.</p>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="model" value="realesrgan-x4plus-anime">
+              <div class="radio-content">
+                <div class="radio-header">
+                  <span class="radio-label">Real-ESRGAN Anime</span>
+                  <span class="tag-badge anime">Nét Vẽ</span>
+                </div>
+                <p class="radio-desc">Tối ưu truyện tranh, anime, đồ họa 2D nét vẽ mịn màng.</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="form-row" style="background: rgba(6, 182, 212, 0.08); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid rgba(6, 182, 212, 0.25);">
+            <div>
+              <div style="font-size: 13.5px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                Khúc Xạ Thủy Tinh & Pha Lê
+              </div>
+              <p style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Làm sắc vệt phản quang specular, đáy bình dày & khúc xạ nước</p>
+            </div>
+            <input type="checkbox" id="chkGlassMode" checked style="width: 22px; height: 22px; cursor: pointer; accent-color: var(--primary);">
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3 class="section-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+            </svg>
+            2. Chế Độ Bảo Toàn Màu Sắc
+          </h3>
+          <div class="color-mode-cards" id="colorModeSelection">
+            <label class="color-mode-card selected">
+              <input type="radio" name="color_mode" value="ycbcr" checked>
+              <div class="mode-info">
+                <div class="mode-title">
+                  <span class="mode-bullet pulse"></span>
+                  Khóa Màu YCbCr (Zero Color Shift)
+                </div>
+                <p class="mode-desc">Bảo toàn 100% màu sắc gốc bằng cách khóa sắc thái Chroma, AI chỉ tăng độ nét trên kênh sáng.</p>
+              </div>
+            </label>
+            <label class="color-mode-card">
+              <input type="radio" name="color_mode" value="lab">
+              <div class="mode-info">
+                <div class="mode-title">
+                  <span class="mode-bullet"></span>
+                  Cân Bằng LAB Reinhard
+                </div>
+                <p class="mode-desc">Đồng bộ trung bình sắc thái và độ lệch chuẩn màu sắc hài hòa với ảnh gốc.</p>
+              </div>
+            </label>
+            <label class="color-mode-card">
+              <input type="radio" name="color_mode" value="native">
+              <div class="mode-info">
+                <div class="mode-title">
+                  <span class="mode-bullet"></span>
+                  Màu Tự Nhiên AI (Native)
+                </div>
+                <p class="mode-desc">Cho phép mạng nơ-ron tự nâng cao màu sắc và độ tương phản.</p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h3 class="section-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+            </svg>
+            3. Độ Phân Giải Mục Tiêu
+          </h3>
+          <div class="res-grid" style="grid-template-columns: repeat(3, 1fr);">
+            <button type="button" class="res-btn" data-res="8k" title="Nâng cấp siêu phân giải chuẩn 8K (Cạnh 7680px)">
+              <span class="res-main" style="color: #ec4899;">8K UHD</span>
+              <span class="res-sub">7680px Max</span>
+            </button>
+            <button type="button" class="res-btn active" data-res="4k">
+              <span class="res-main">4K UHD</span>
+              <span class="res-sub">3840px Max</span>
+            </button>
+            <button type="button" class="res-btn" data-res="2k">
+              <span class="res-main">2K QHD</span>
+              <span class="res-sub">2560px Max</span>
+            </button>
+            <button type="button" class="res-btn" data-res="8x" title="Phóng to gấp 8 lần kích thước gốc">
+              <span class="res-main" style="color: #ec4899;">Scale 8X</span>
+              <span class="res-sub">Gấp 8 Lần</span>
+            </button>
+            <button type="button" class="res-btn" data-res="4x">
+              <span class="res-main">Scale 4X</span>
+              <span class="res-sub">Gấp 4 Lần</span>
+            </button>
+            <button type="button" class="res-btn" data-res="2x">
+              <span class="res-main">Scale 2X</span>
+              <span class="res-sub">Gấp 2 Lần</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="form-row">
+            <label class="form-label">Định dạng ảnh xuất:</label>
+            <select id="outputFormat" class="select-input">
+              <option value="png" selected>PNG (Lossless - Nét nhất)</option>
+              <option value="jpg">JPG (Chất lượng 98%)</option>
+              <option value="webp">WebP (Tối ưu dung lượng)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Action Button -->
+        <button id="btnStartUpscale" class="btn-primary" disabled onclick="startSingleUpscale()">
+          <span class="btn-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+          </span>
+          <span class="btn-text">BẮT ĐẦU NÂNG CẤP 4K</span>
+        </button>
+      </aside>
+
+      <!-- Right: Workspace & Comparison Viewer -->
+      <section class="viewer-area">
+        <!-- Upload Drop Zone (Shown when no image is selected) -->
+        <div id="dropZone" class="drop-zone glass-card">
+          <input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="handleFileSelected(event)">
+          <div class="drop-content" onclick="document.getElementById('fileInput').click()">
+            <div class="drop-icon-pulse">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <h2 class="drop-title">Kéo & Thả Ảnh Vào Đây</h2>
+            <p class="drop-subtitle">hoặc <span class="highlight-link">nhấn để duyệt ảnh từ máy tính</span></p>
+            <div class="supported-formats">
+              <span class="pill">PNG</span>
+              <span class="pill">JPG</span>
+              <span class="pill">JPEG</span>
+              <span class="pill">WEBP</span>
+              <span class="pill">BMP</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Comparison Studio (Shown after upload or upscale) -->
+        <div id="compareStudio" class="compare-studio glass-card" style="display: none;">
+          <!-- Studio Toolbar -->
+          <div class="studio-toolbar">
+            <div class="file-meta" id="fileMetaInfo">
+              <span class="meta-name" id="metaFilename">image.png</span>
+              <span class="meta-tag" id="metaOriginalRes">0 × 0</span>
+              <span class="meta-arrow">➔</span>
+              <span class="meta-tag highlight" id="metaTargetRes">3840 × 2160 (4K)</span>
+            </div>
+
+            <!-- Zoom & Pan Controls -->
+            <div class="zoom-controls" title="Phóng to / Thu nhỏ để soi chi tiết cận cảnh (Dùng nút hoặc lăn chuột, giữ chuột để kéo pan ảnh)">
+              <span class="zoom-icon-label" title="Công cụ phóng to">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              </span>
+              <button type="button" class="zoom-btn" onclick="adjustZoom(-0.25)" title="Thu nhỏ (Zoom Out)">-</button>
+              <span class="zoom-val" id="zoomLevelDisplay">100%</span>
+              <button type="button" class="zoom-btn" onclick="adjustZoom(0.25)" title="Phóng to (Zoom In)">+</button>
+              <button type="button" class="zoom-btn-pill active" onclick="resetZoom()" title="Vừa khung hình (Fit)">1x</button>
+              <button type="button" class="zoom-btn-pill" onclick="setPresetZoom(2.0)" title="Phóng to 200% (Soi chi tiết)">2x</button>
+              <button type="button" class="zoom-btn-pill" onclick="setPresetZoom(3.5)" title="Phóng to 350% (Soi viền thủy tinh cực cận)">3.5x</button>
+            </div>
+
+            <div class="toolbar-actions">
+              <button class="btn-secondary" onclick="resetWorkspace()" title="Chọn ảnh khác">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M23 4v6h-6"></path>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                Đổi Ảnh
+              </button>
+              <button class="btn-secondary" id="btnCopyPath" onclick="copyOutputsFolderPath()" title="Sao chép đường dẫn thư mục outputs trên máy tính">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span id="copyPathText">Mở Thư Mục Ảnh</span>
+              </button>
+              <a id="btnDownload" class="btn-download" href="#" download="" target="_blank" style="display: none;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Tải Về Trình Duyệt
+              </a>
+            </div>
+          </div>
+
+          <!-- The Split Slider Container -->
+          <div class="comparison-container" id="comparisonContainer">
+            <!-- Processing Overlay -->
+            <div id="processingOverlay" class="processing-overlay" style="display: none;">
+              <div class="spinner-core"></div>
+              <div class="processing-text" id="processingText">AI đang phân giải chi tiết 4K...</div>
+              <div class="progress-sub" id="processingSub">Thuật toán YCbCr đang khóa màu sắc</div>
+              <div class="progress-bar-container" style="width: 320px; height: 10px; background: rgba(255,255,255,0.12); border-radius: 9999px; margin-top: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1);">
+                <div id="progressBarFill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #06b6d4, #10b981); transition: width 0.3s ease; box-shadow: 0 0 12px #06b6d4;"></div>
+              </div>
+              <div id="progressPercent" style="font-size: 13px; color: #06b6d4; margin-top: 8px; font-weight: 700;">Đang chuẩn bị... 0%</div>
+            </div>
+
+            <!-- Image layers -->
+            <div class="img-wrapper original-wrapper">
+              <img id="imgOriginal" src="" alt="Ảnh gốc">
+              <div class="image-label label-before">Ảnh Gốc</div>
+            </div>
+
+            <div class="img-wrapper upscaled-wrapper" id="upscaledWrapper">
+              <img id="imgUpscaled" src="" alt="Ảnh 4K Siêu Nét">
+              <div class="image-label label-after">Ảnh AI 4K Siêu Nét</div>
+            </div>
+
+            <!-- Draggable divider handle -->
+            <div class="slider-divider" id="sliderDivider">
+              <div class="divider-line"></div>
+              <div class="divider-button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Metric HUD -->
+          <div class="metrics-hud" id="metricsHud" style="display: none;">
+            <div class="hud-item">
+              <span class="hud-label">Độ Phân Giải Mới</span>
+              <span class="hud-value highlight" id="hudResolution">3840 × 2160</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">Độ Bảo Toàn Màu</span>
+              <span class="hud-value green" id="hudColorFidelity">100% (Zero Drift)</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">Thời Gian Xử Lý</span>
+              <span class="hud-value" id="hudTime">0.0s</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label">Dung Lượng File</span>
+              <span class="hud-value" id="hudFileSize">0 MB</span>
+            </div>
+            <div class="hud-item" style="grid-column: 1 / -1; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-radius: var(--radius-md);">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                <span style="font-size: 13.5px; color: var(--text-main);">Ảnh 4K đã lưu sẵn trên ổ cứng tại: <strong style="color: #10b981; font-family: monospace; font-size: 14px; user-select: all;">D:\Project\Upgrade4k\outputs\</strong></span>
+              </div>
+              <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" onclick="copyOutputsFolderPath()">Sao Chép Đường Dẫn</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- BATCH VIEW -->
+    <section class="batch-layout" id="viewBatch" style="display: none;">
+      <div class="batch-header glass-card">
+        <h2>Xử Lý Nâng Cấp Hàng Loạt Lên 4K</h2>
+        <p>Chọn cùng lúc nhiều ảnh để hệ thống tự động đưa vào hàng đợi xử lý tối ưu</p>
+        <div class="batch-actions">
+          <input type="file" id="batchFileInput" multiple accept="image/*" style="display: none;" onchange="handleBatchSelected(event)">
+          <button class="btn-primary" onclick="document.getElementById('batchFileInput').click()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            Chọn Danh Sách Ảnh
+          </button>
+          <button id="btnStartBatch" class="btn-secondary" disabled onclick="startBatchProcessing()">
+            Bắt Đầu Xử Lý Tất Cả
+          </button>
+        </div>
+      </div>
+      <div class="batch-grid" id="batchGrid">
+        <div class="empty-state">Chưa có ảnh nào trong hàng đợi. Nhấn nút bên trên để chọn ảnh.</div>
+      </div>
+    </section>
+
+    <!-- GALLERY VIEW -->
+    <section class="gallery-layout" id="viewGallery" style="display: none;">
+      <div class="gallery-header glass-card">
+        <h2>Thư Viện Ảnh 4K Đã Xuất</h2>
+        <p>Các ảnh được lưu trữ trực tiếp trong thư mục <code>outputs/</code> trên máy tính của bạn</p>
+        <button class="btn-secondary" onclick="loadGallery()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          Làm Mới Danh Sách
+        </button>
+      </div>
+      <div class="gallery-grid" id="galleryGrid">
+        <!-- Loaded dynamically -->
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

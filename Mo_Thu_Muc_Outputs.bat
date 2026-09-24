@@ -1,0 +1,3 @@
+@echo off
+echo Dang mo thu muc chua anh 4K da nang cap...
+explorer.exe "D:\Project\Upgrade4k\outputs"
