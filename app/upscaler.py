@@ -1,3 +1,4 @@
+import gc
 import time
 import logging
 from pathlib import Path
@@ -263,5 +264,40 @@ class AIUpscaler4K:
             "color_mode": color_mode
         }
 
-# Singleton instance
-upscaler_engine = AIUpscaler4K()
+# Singleton instance với cơ chế Lazy Loading
+_upscaler_instance = None
+
+def get_upscaler() -> AIUpscaler4K:
+    global _upscaler_instance
+    if _upscaler_instance is None:
+        _upscaler_instance = AIUpscaler4K()
+    return _upscaler_instance
+
+def release_upscaler_model() -> bool:
+    """Release an already loaded AI model so a material render can use the GPU."""
+    instance = _upscaler_instance
+    if instance is None or instance.model is None:
+        return False
+
+    instance.model = None
+    instance.current_model_key = None
+    gc.collect()
+
+    if torch.cuda.is_available():
+        try:
+            torch.cuda.synchronize()
+        except Exception as exc:
+            logger.warning("Không thể đồng bộ CUDA trước khi nhả model upscale: %s", exc)
+        try:
+            torch.cuda.empty_cache()
+        except Exception as exc:
+            logger.warning("Không thể giải phóng cache CUDA của model upscale: %s", exc)
+
+    logger.info("Đã nhả model upscale khỏi bộ nhớ để ưu tiên render vật liệu.")
+    return True
+
+class _LazyUpscalerProxy:
+    def __getattr__(self, name):
+        return getattr(get_upscaler(), name)
+
+upscaler_engine = _LazyUpscalerProxy()

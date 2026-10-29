@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "material": {
+    "id": "21006-render-3dsmax",
+    "custom_name": "21006 wood",
+    "base_color": "sample/21006/21006-bitmap-fullresolution.jpg",
+    "bump": "sample/21006/Bump-NWG.jpg",
+    "bump_kind": "height",
+    "normal": null,
+    "noise": null,
+    "params": {
+      "level": 1.0,
+      "roughness": 0.4,
+      "bump": 0.5,
+      "bump_distance_mm": 0.4,
+      "ior": 1.52,
+      "metalness": 0.0,
+      "texture_scale": 1.0,
+      "tiling_u": 1.0,
+      "tiling_v": 1.0,
+      "rotation": 0.0,
+      "noise_target": "none"
+    }
+  },
+  "camera": null,
+  "width": 1024,
+  "height": 1024,
+  "samples": 64,
+  "denoise": true,
+  "output_depth": 16
+}

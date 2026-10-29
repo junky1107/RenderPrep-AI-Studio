@@ -1,3 +1,5 @@
 @echo off
-echo Dang mo thu muc chua anh 4K da nang cap...
-explorer.exe "D:\Project\Upgrade4k\outputs"
+set "TARGET_DIR=%~1"
+if "%TARGET_DIR%"=="" set "TARGET_DIR=%~dp0outputs"
+echo Dang mo thu muc chua anh: %TARGET_DIR%
+explorer.exe "%TARGET_DIR%"

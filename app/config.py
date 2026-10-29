@@ -12,14 +12,38 @@ logger = logging.getLogger("Upgrade4K.Config")
 
 # Base paths (tự động phát hiện khi chạy trong Docker hoặc chạy cục bộ)
 BASE_DIR = Path(__file__).resolve().parent.parent
+_data_dir_setting = Path(os.environ.get("UPGRADE4K_DATA_DIR", "data")).expanduser()
+DATA_DIR = (_data_dir_setting if _data_dir_setting.is_absolute() else BASE_DIR / _data_dir_setting).resolve()
 MODELS_DIR = BASE_DIR / "models"
 INPUTS_DIR = BASE_DIR / "inputs"
 OUTPUTS_DIR = BASE_DIR / "outputs"
 TEMP_DIR = BASE_DIR / "temp"
 
 # Đảm bảo các thư mục tồn tại
-for d in [MODELS_DIR, INPUTS_DIR, OUTPUTS_DIR, TEMP_DIR]:
+for d in [DATA_DIR, MODELS_DIR, INPUTS_DIR, OUTPUTS_DIR, TEMP_DIR]:
     d.mkdir(parents=True, exist_ok=True)
+
+# Quản lý thư mục xuất động (người dùng có thể thay đổi tùy ý)
+current_output_dir: Path = OUTPUTS_DIR
+
+def get_output_dir() -> Path:
+    global current_output_dir
+    current_output_dir.mkdir(parents=True, exist_ok=True)
+    return current_output_dir
+
+def set_output_dir(new_path_str: str) -> Path:
+    global current_output_dir
+    clean = new_path_str.strip('"\' \t\r\n')
+    if not clean:
+        current_output_dir = OUTPUTS_DIR
+    else:
+        p = Path(clean).expanduser()
+        if not p.is_absolute():
+            p = BASE_DIR / p
+        p = p.resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        current_output_dir = p
+    return current_output_dir
 
 # Danh mục các mô hình AI Super-Resolution hỗ trợ
 MODEL_REGISTRY = {

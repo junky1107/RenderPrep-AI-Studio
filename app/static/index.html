@@ -7,9 +7,87 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261018.3">
 </head>
 <body>
+  <!-- Màn hình khởi tạo tài nguyên AI khi mới mở máy chủ (Inline CSS chống vỡ layout do cache trình duyệt) -->
+  <div id="startupLoadingOverlay" class="startup-loading-overlay" style="position: fixed; inset: 0; z-index: 999999; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 16, 0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); transition: opacity 0.5s ease, visibility 0.5s ease;">
+    <div class="startup-card glass-card" style="position: relative; width: 90%; max-width: 460px; padding: 36px 28px; background: rgba(13, 19, 33, 0.85); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 22px; text-align: center; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(6, 182, 212, 0.15); overflow: hidden;">
+      <div class="startup-glow-effect"></div>
+      <div class="startup-spinner-container" style="position: relative; width: 72px; height: 72px; margin: 0 auto 16px;">
+        <div class="startup-spinner-ring"></div>
+        <div class="startup-spinner-ring-inner"></div>
+        <div class="startup-spinner-logo" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #06b6d4;">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width: 32px; height: 32px; max-width: 32px; max-height: 32px; display: block;">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+          </svg>
+        </div>
+      </div>
+
+      <div class="startup-header-text">
+        <h2 class="startup-brand-title" style="font-size: 20px; font-weight: 800; color: #fff; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 8px;">ULTRA<span class="gradient-text">4K</span> PRO STUDIO <span class="app-version-badge" style="font-size: 10px; padding: 2px 7px;">v1.3</span></h2>
+        <p class="startup-brand-sub" style="font-size: 12.5px; color: #94a3b8; margin-bottom: 20px;">Đang Khởi Tạo Môi Trường AI Độc Lập...</p>
+      </div>
+
+      <div class="startup-progress-track" style="width: 100%; height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 9999px; overflow: hidden; margin-bottom: 14px;">
+        <div class="startup-progress-bar" id="startupProgressBar" style="width: 45%; height: 100%; background: linear-gradient(90deg, #06b6d4, #10b981); border-radius: 9999px; transition: width 0.4s ease;"></div>
+      </div>
+
+      <div class="startup-status-row" style="display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 20px; margin-bottom: 16px;">
+        <span class="startup-pulsing-dot"></span>
+        <span class="startup-status-label" id="startupStatusMsg" style="font-size: 11.5px; font-weight: 600; color: #e2e8f0;">Đang nạp nhân AI PyTorch & kiểm tra GPU RTX...</span>
+      </div>
+
+      <div class="startup-note-box" style="display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); text-align: left; font-size: 11px; color: #94a3b8; line-height: 1.45;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" style="flex-shrink: 0; margin-top: 2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span>Giao diện Studio sẽ tự động sẵn sàng ngay khi nạp xong mô hình và VRAM. Vui lòng không đóng cửa sổ này!</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    /* Script tự động kiểm tra và ẩn overlay ngay khi máy chủ sẵn sàng */
+    (function() {
+      var overlay = document.getElementById("startupLoadingOverlay");
+      var progressBar = document.getElementById("startupProgressBar");
+      var statusMsg = document.getElementById("startupStatusMsg");
+      var startTime = Date.now();
+      var checkTimer = setInterval(function() {
+        fetch("/api/ping").then(function(res) {
+          if (res.ok) return res.json();
+          throw new Error("not ready");
+        }).then(function(data) {
+          if (data && data.ready) {
+            clearInterval(checkTimer);
+            if (progressBar) progressBar.style.width = "100%";
+            if (statusMsg) statusMsg.textContent = "Hệ thống AI đã sẵn sàng! Đang vào Studio...";
+            setTimeout(function() {
+              if (overlay) {
+                overlay.style.opacity = "0";
+                overlay.style.visibility = "hidden";
+                overlay.style.pointerEvents = "none";
+                setTimeout(function() { overlay.style.display = "none"; }, 500);
+              }
+            }, 300);
+          } else if (data && data.status_msg && statusMsg) {
+            statusMsg.textContent = data.status_msg;
+          }
+        }).catch(function() {});
+        // Giới hạn an toàn tối đa 10s tự ẩn nếu không nhận được API
+        if (Date.now() - startTime > 10000) {
+          clearInterval(checkTimer);
+          if (overlay) {
+            overlay.style.opacity = "0";
+            overlay.style.visibility = "hidden";
+            overlay.style.pointerEvents = "none";
+            setTimeout(function() { overlay.style.display = "none"; }, 400);
+          }
+        }
+      }, 500);
+    })();
+  </script>
+
   <!-- Ambient background glow elements -->
   <div class="ambient-glow glow-1"></div>
   <div class="ambient-glow glow-2"></div>
@@ -27,15 +105,26 @@
           </svg>
         </div>
         <div class="logo-text">
-          <h1>ULTRA<span class="gradient-text">4K</span> PRO</h1>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <h1 style="margin: 0;">ULTRA<span class="gradient-text">4K</span> PRO</h1>
+            <span class="app-version-badge" id="appVersionBadge">v1.3</span>
+          </div>
           <p class="subtitle">AI Super-Resolution • Zero Color Drift Studio</p>
         </div>
       </div>
 
       <!-- Hardware & Status bar -->
-      <div class="hardware-badge" id="hardwareBadge">
-        <span class="status-dot"></span>
-        <span class="hw-text" id="hardwareStatus">Đang kiểm tra phần cứng...</span>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="output-folder-global-badge" onclick="promptChangeGlobalOutputDir()" title="Nhấn để đổi thư mục lưu ảnh (toàn hệ thống)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="label">Lưu tại:</span>
+          <span class="path-display" id="globalOutputFolderDisplay">outputs/</span>
+          <button type="button" class="btn-header-open" onclick="event.stopPropagation(); openOutputsFolder();" title="Mở thư mục trên máy tính">📂 Mở</button>
+        </div>
+        <div class="hardware-badge" id="hardwareBadge">
+          <span class="status-dot"></span>
+          <span class="hw-text" id="hardwareStatus">Đang kiểm tra phần cứng...</span>
+        </div>
       </div>
     </header>
 
@@ -55,6 +144,23 @@
           <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
         </svg>
         Xử Lý Hàng Loạt (Batch)
+      </button>
+      <button class="tab-btn" id="tabCropDownsize" onclick="switchTab('crop-downsize')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
+          <path d="M18 22V8a2 2 0 0 0-2-2H2"></path>
+        </svg>
+        Crop & Downsize Chuẩn Mẫu
+        <span class="tab-pill-badge">Chuẩn Màu</span>
+      </button>
+      <button class="tab-btn" id="tabMaterial3D" onclick="switchTab('material-3d')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+          <path d="M2 12h20"></path>
+        </svg>
+        Studio Vật Liệu 3D
+        <span class="tab-pill-badge" style="background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff;">V-Ray & Corona</span>
       </button>
       <button class="tab-btn" id="tabGallery" onclick="switchTab('gallery')">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -295,11 +401,11 @@
                 </svg>
                 Đổi Ảnh
               </button>
-              <button class="btn-secondary" id="btnCopyPath" onclick="copyOutputsFolderPath()" title="Sao chép đường dẫn thư mục outputs trên máy tính">
+              <button class="btn-secondary" id="btnCopyPath" onclick="openOutputsFolder()" title="Mở thư mục outputs trực tiếp trên máy tính">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                 </svg>
-                <span id="copyPathText">Mở Thư Mục Ảnh</span>
+                <span id="copyPathText">Mở Thư Mục outputs</span>
               </button>
               <a id="btnDownload" class="btn-download" href="#" download="" target="_blank" style="display: none;">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -371,7 +477,7 @@
             <div class="hud-item" style="grid-column: 1 / -1; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-radius: var(--radius-md);">
               <div style="display: flex; align-items: center; gap: 10px;">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                <span style="font-size: 13.5px; color: var(--text-main);">Ảnh 4K đã lưu sẵn trên ổ cứng tại: <strong style="color: #10b981; font-family: monospace; font-size: 14px; user-select: all;">D:\Project\Upgrade4k\outputs\</strong></span>
+                <span style="font-size: 13.5px; color: var(--text-main);">Ảnh 4K đã lưu sẵn trên ổ cứng tại: <strong style="color: #10b981; font-family: monospace; font-size: 14px; user-select: all;">outputs\</strong></span>
               </div>
               <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" onclick="copyOutputsFolderPath()">Sao Chép Đường Dẫn</button>
             </div>
@@ -379,6 +485,1209 @@
         </div>
       </section>
     </main>
+
+    <!-- CROP & DOWNSIZE VIEW -->
+    <section class="crop-downsize-view" id="viewCropDownsize" style="display: none;">
+      <!-- Top Mode Switcher Bar -->
+      <div class="crop-mode-header glass-card">
+        <div class="crop-header-left">
+          <div class="crop-title-badge">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
+              <path d="M18 22V8a2 2 0 0 0-2-2H2"></path>
+            </svg>
+            <h2>CROP & DOWNSIZE STUDIO</h2>
+          </div>
+          <span class="crop-desc-text">Cắt vuông 1:1 tâm (-crop) & Giảm dung lượng giữ nguyên 100% độ phân giải (-downsize) • Khóa màu ICC</span>
+        </div>
+
+        <div class="crop-submode-switcher">
+          <button type="button" class="submode-btn active" id="btnSubModeSingle" onclick="switchCropSubMode('single')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            Thả Ảnh Trực Tiếp (1 hoặc Nhiều Ảnh)
+          </button>
+          <button type="button" class="submode-btn" id="btnSubModeFolder" onclick="switchCropSubMode('folder')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            Cả Thư Mục (Batch Folder)
+            <span class="tag-badge ultra" style="font-size: 10px; padding: 2px 6px;">Tự Động</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Studio Body: Grid 340px Sidebar + 1fr Workspace -->
+      <div class="crop-main-body">
+        <!-- Left: Compact Controls -->
+        <aside class="control-panel glass-card crop-compact-sidebar">
+          <!-- 1. Kiểu Crop -->
+          <div class="panel-section compact">
+            <label class="compact-label">
+              <span class="label-number">1</span> Kiểu Cắt Ảnh (-crop)
+            </label>
+            <div class="compact-tiles-grid" id="cropModeSelection">
+              <button type="button" class="compact-tile active" data-crop="center_square">
+                <span class="tile-title">Vuông 1:1 Tâm</span>
+                <span class="tile-sub">Chuẩn Sample (Mặc định)</span>
+              </button>
+              <button type="button" class="compact-tile" data-crop="original_ratio" id="tileCropOrigRatio">
+                <span class="tile-title">Tỉ Lệ Gốc</span>
+                <span class="tile-sub">Giữ Nguyên W:H</span>
+              </button>
+              <button type="button" class="compact-tile" data-crop="top_square">
+                <span class="tile-title">Vuông Đỉnh (Top)</span>
+                <span class="tile-sub">Căn Trên</span>
+              </button>
+              <button type="button" class="compact-tile" data-crop="bottom_square">
+                <span class="tile-title">Vuông Đáy (Bottom)</span>
+                <span class="tile-sub">Căn Dưới</span>
+              </button>
+              <button type="button" class="compact-tile" data-crop="aspect_16_9">
+                <span class="tile-title">Khung Ngang 16:9</span>
+                <span class="tile-sub">Toàn Cảnh</span>
+              </button>
+              <button type="button" class="compact-tile" data-crop="aspect_4_3">
+                <span class="tile-title">Khung 4:3 / 3:2</span>
+                <span class="tile-sub">Chuẩn Ảnh Chụp</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Mức Downsize -->
+          <div class="panel-section compact">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <label class="compact-label" style="margin-bottom: 0;">
+                <span class="label-number">2</span> Mức Giảm Dung Lượng (-downsize)
+              </label>
+              <span class="tag-pill-green">100% Giữ W×H</span>
+            </div>
+            <div class="compact-chips-row" id="downsizePresetSelection">
+              <button type="button" class="compact-chip active" data-preset="sample_q8">
+                <span class="chip-main">Chuẩn Mẫu Q8</span>
+                <span class="chip-sub">Giảm ~40% dung lượng</span>
+              </button>
+              <button type="button" class="compact-chip" data-preset="ultra_q10">
+                <span class="chip-main">Nét Tối Đa Q10</span>
+                <span class="chip-sub">Giảm ~15-20%</span>
+              </button>
+              <button type="button" class="compact-chip" data-preset="compact_q7">
+                <span class="chip-main">Tiết Kiệm Q7</span>
+                <span class="chip-sub">Giảm ~60%</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Quy Tắc Đổi Tên Đầu Ra (Xuất 3 File) -->
+          <div class="panel-section compact">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <label class="compact-label" style="margin-bottom: 0;">
+                <span class="label-number">3</span> Quy Tắc Đổi Tên Đầu Ra
+              </label>
+              <span class="tag-pill-green">3 File / Ảnh</span>
+            </div>
+            <div class="naming-options-grid" id="namingRuleSelection">
+              <!-- Option 1: 5 Digits ID + bitmap (Default) -->
+              <div class="naming-card active" data-naming="five_digits" id="namingCardFiveDigits">
+                <div class="naming-card-top">
+                  <label class="naming-radio-wrap">
+                    <input type="radio" name="cropNamingMode" value="five_digits" checked>
+                    <span class="naming-title">Rút Gọn 5 Chữ Số Đầu</span>
+                  </label>
+                  <div class="info-tooltip-wrap">
+                    <span class="info-icon" tabindex="0">ⓘ</span>
+                    <div class="tooltip-popup">
+                      <div class="tooltip-title">Quy Tắc Rút Gọn 5 Số (Mặc Định)</div>
+                      <div class="tooltip-body">
+                        Tự động tìm và lấy đúng <strong>5 chữ số đầu tiên</strong> trong tên file (Ví dụ: <code>21334-bitmap-van-go-mdf-s6...</code> ➔ <code>21334</code>).<br><br>
+                        Thư mục output xuất đủ <strong>3 file</strong> chuẩn hóa:<br>
+                        • <code>21334-bitmap-fullresolution</code> (Ảnh gốc giữ nguyên 100%, chỉ đổi tên)<br>
+                        • <code>21334-bitmap-crop</code> (Ảnh cắt vuông 1:1)<br>
+                        • <code>21334-bitmap-downsize</code> (Ảnh giảm dung lượng ~40%)
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="naming-preview-tag">
+                  <code>21334-bitmap-fullres / crop / downsize</code>
+                </div>
+              </div>
+
+              <!-- Option 2: Keep Original Name -->
+              <div class="naming-card" data-naming="keep_original" id="namingCardKeepOriginal">
+                <div class="naming-card-top">
+                  <label class="naming-radio-wrap">
+                    <input type="radio" name="cropNamingMode" value="keep_original">
+                    <span class="naming-title">Giữ Nguyên Tên Gốc</span>
+                  </label>
+                  <div class="info-tooltip-wrap">
+                    <span class="info-icon" tabindex="0">ⓘ</span>
+                    <div class="tooltip-popup">
+                      <div class="tooltip-title">Quy Tắc Giữ Nguyên Tên Gốc</div>
+                      <div class="tooltip-body">
+                        Giữ nguyên toàn bộ tên file gốc ban đầu (tự động loại bỏ các đuôi phụ cũ nếu có), chỉ thêm hậu tố định danh.<br><br>
+                        Thư mục output xuất đủ <strong>3 file</strong>:<br>
+                        • <code>[tên-gốc]-fullresolution</code> (Ảnh gốc giữ nguyên 100%)<br>
+                        • <code>[tên-gốc]-crop</code> (Ảnh cắt vuông 1:1)<br>
+                        • <code>[tên-gốc]-downsize</code> (Ảnh giảm dung lượng ~40%)
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="naming-preview-tag">
+                  <code>[tên-gốc]-fullresolution / crop / downsize</code>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Cam kết chuẩn màu -->
+          <div class="color-fidelity-compact">
+            <div class="cf-badge">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Chuẩn Màu Tuyệt Đối (Zero Drift)</span>
+            </div>
+            <div class="cf-desc">Chroma 4:4:4 • Giữ 100% Profile Màu ICC gốc • DPI 72 không đổi</div>
+          </div>
+
+          <!-- 5. Cấu hình Thư Mục Lưu Đầu Ra (Tùy Chỉnh) -->
+          <div class="output-dest-box">
+            <div class="dest-header-row">
+              <label class="dest-title-label">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Thư Mục Lưu Output
+              </label>
+              <div class="dest-actions-micro">
+                <button type="button" class="btn-micro green" onclick="openOutputsFolder()" title="Mở trực tiếp thư mục này trên Windows File Explorer">
+                  📂 Mở
+                </button>
+                <button type="button" class="btn-micro" onclick="resetOutputFolderToDefault()" title="Đưa về mặc định outputs/">
+                  Mặc Định
+                </button>
+              </div>
+            </div>
+
+            <div class="output-folder-input-wrap">
+              <input type="text" id="customOutputDirInput" class="output-folder-text-input" value="outputs" placeholder="Nhập đường dẫn lưu file..." onchange="handleOutputFolderInputChange(this.value)">
+              <button type="button" class="btn-browse-folder-micro" onclick="document.getElementById('browserOutputFolderInput').click()" title="Chọn thư mục từ máy tính">
+                Duyệt
+              </button>
+              <input type="file" id="browserOutputFolderInput" webkitdirectory directory style="display: none;" onchange="handleBrowserOutputFolderSelected(event)">
+            </div>
+
+            <div class="dest-rule">
+              <span id="destRuleLabel">Tự động xuất 3 file: <code>-fullresolution</code>, <code>-crop</code>, <code>-downsize</code></span>
+            </div>
+          </div>
+
+          <!-- Action Button for Single Mode -->
+          <button id="btnStartCropDown" class="btn-primary" disabled onclick="startCropDownsize()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            BẮT ĐẦU CROP & DOWNSIZE
+          </button>
+        </aside>
+
+        <!-- Right: Workspace -->
+        <div class="crop-workspace-area">
+          <!-- ================= VIEW 1: SINGLE MODE ================= -->
+          <div id="subViewSingle" class="crop-subview">
+            <!-- Dropzone Single / Multi -->
+            <div id="dropZoneCrop" class="drop-zone glass-card compact-dropzone">
+              <input type="file" id="fileInputCrop" accept="image/*" multiple style="display: none;" onchange="handleCropFileSelected(event)">
+              <div class="drop-content" onclick="document.getElementById('fileInputCrop').click()">
+                <div class="drop-icon-pulse small" style="background: rgba(16, 185, 129, 0.15); color: #10b981;">
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
+                    <path d="M18 22V8a2 2 0 0 0-2-2H2"></path>
+                  </svg>
+                </div>
+                <h3 class="drop-title" style="font-size: 18px;">Kéo & Thả Một Hoặc Nhiều Ảnh Vào Đây</h3>
+                <p class="drop-subtitle" style="font-size: 13px;">hoặc <span class="highlight-link" style="color: #10b981;">nhấn để duyệt file ảnh từ máy tính (chọn được nhiều ảnh)</span></p>
+                <div class="supported-formats" style="margin-top: 8px;">
+                  <span class="pill" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);">Hỗ Trợ Thả 1 Hoặc Nhiều Ảnh</span>
+                  <span class="pill">JPG</span>
+                  <span class="pill">JPEG</span>
+                  <span class="pill">PNG</span>
+                  <span class="pill">WEBP</span>
+                </div>
+              </div>
+              <div class="quick-sample-row">
+                <button type="button" class="btn-secondary" style="padding: 6px 14px; font-size: 12px;" onclick="loadSampleMelamine(event)">
+                  ⚡ Dùng Thử Ảnh Mẫu Sample (MELAMINE S6)
+                </button>
+                <button type="button" class="btn-secondary" style="padding: 6px 14px; font-size: 12px;" onclick="switchCropSubMode('folder')">
+                  📁 Hoặc Quét Cả Thư Mục (Folder Cây Thư Mục)
+                </button>
+              </div>
+            </div>
+
+            <!-- Multi-file Queue Card (Shown when multiple files are selected) -->
+            <div id="cropMultiQueueCard" class="crop-multi-queue-card glass-card" style="display: none;">
+              <div class="queue-header-row">
+                <div class="queue-header-left">
+                  <div class="queue-badge-count" id="cropQueueBadgeCount">0 Ảnh</div>
+                  <div class="queue-title-info">
+                    <h4 id="cropQueueTitle">Danh sách ảnh sẵn sàng chuyển đổi</h4>
+                    <span id="cropQueueSub" class="queue-subtitle">Mỗi ảnh sẽ được tự động xuất đủ 3 file chuẩn (-fullresolution, -crop, -downsize)</span>
+                  </div>
+                </div>
+                <div class="queue-header-actions">
+                  <button type="button" class="btn-micro green" onclick="document.getElementById('fileInputCrop').click()" title="Chọn thêm ảnh khác bổ sung vào danh sách">
+                    + Thêm Ảnh
+                  </button>
+                  <button type="button" class="btn-micro red" onclick="resetCropWorkspace()" title="Xóa toàn bộ danh sách đã chọn">
+                    🗑️ Xóa Hết
+                  </button>
+                </div>
+              </div>
+
+              <!-- Selected Files Grid / List -->
+              <div class="queue-files-scroll-area" id="cropQueueFilesList"></div>
+
+              <!-- Compact Drag & Drop Target to add more -->
+              <div class="queue-add-more-dropzone" id="cropQueueAddMoreDropzone" onclick="document.getElementById('fileInputCrop').click()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Nhấn hoặc kéo thả thêm ảnh vào đây để bổ sung...</span>
+              </div>
+            </div>
+
+            <!-- Single / Multi Result Studio -->
+            <div id="cropResultStudio" class="crop-result-studio" style="display: none;">
+              <!-- Top Studio Toolbar -->
+              <div class="studio-toolbar glass-card compact-toolbar">
+                <div class="file-meta">
+                  <span class="meta-name" id="cropMetaFilename">image.jpg</span>
+                  <span class="meta-tag" id="cropMetaOriginalRes">6835 × 10252</span>
+                  <span class="meta-arrow">➔</span>
+                  <span class="meta-tag green" id="cropMetaStatusTag">Xuất Đủ 3 File Hoàn Tất ✓</span>
+                </div>
+                <div class="toolbar-actions">
+                  <button class="btn-secondary compact" onclick="resetCropWorkspace()">Đổi Ảnh / Chọn Thêm</button>
+                  <button class="btn-secondary compact" onclick="openOutputsFolder()">Mở outputs</button>
+                  <a id="btnCropDownloadZip" class="btn-primary compact" href="#" download="">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span id="btnCropDownloadZipLabel">Tải Trọn Bộ ZIP (3 File)</span>
+                  </a>
+                </div>
+              </div>
+
+              <!-- Batch Image Selector Bar (Displayed when multiple images were processed) -->
+              <div id="cropBatchSelectorBar" class="crop-batch-selector-bar glass-card" style="display: none;">
+                <div class="selector-bar-label">
+                  <span class="selector-title">DANH SÁCH ẢNH ĐÃ XỬ LÝ:</span>
+                  <span class="selector-hint">(Bấm chọn từng ảnh để xem chi tiết 3 Card kết quả bên dưới)</span>
+                </div>
+                <div class="selector-chips-scroll" id="cropBatchSelectorChips"></div>
+              </div>
+
+              <!-- 3 Cards Preview Grid -->
+              <div class="crop-result-grid compact-grid three-cards">
+                <!-- Card 1: Fullresolution Output (Untouched original, renamed) -->
+                <div class="output-card glass-card">
+                  <div class="output-card-header compact">
+                    <div class="output-card-title">
+                      <span class="output-badge fullres-badge">File 1: ẢNH GỐC FULLRES</span>
+                      <span class="output-card-filename" id="cardFullresFilename">ten-anh-fullresolution.jpg</span>
+                    </div>
+                    <div class="output-stats-row">
+                      <span class="stat-pill highlight" id="cardFullresRes">6835 × 10252 px</span>
+                      <span class="stat-pill" id="cardFullresSize">18.2 MB</span>
+                      <span class="stat-pill purple">Ảnh Gốc 100% Không Đổi</span>
+                    </div>
+                  </div>
+                  <div class="output-preview-box compact-preview">
+                    <img id="cardFullresImg" src="" alt="Ảnh Fullresolution" loading="lazy">
+                    <div class="preview-overlay-btn" onclick="openFullPreview('cardFullresImg')">🔍 Xem Lớn</div>
+                  </div>
+                  <div class="output-card-footer compact">
+                    <a id="btnDownloadCardFullres" class="btn-download" href="#" download="" target="_blank" style="width: 100%; justify-content: center; padding: 8px 14px; background: linear-gradient(135deg, #8b5cf6, #6366f1);">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      Tải File Gốc (-fullresolution)
+                    </a>
+                  </div>
+                </div>
+
+                <!-- Card 2: Crop Output -->
+                <div class="output-card glass-card">
+                  <div class="output-card-header compact">
+                    <div class="output-card-title">
+                      <span class="output-badge crop-badge">File 2: CROP VUÔNG 1:1</span>
+                      <span class="output-card-filename" id="cardCropFilename">ten-anh-crop.jpg</span>
+                    </div>
+                    <div class="output-stats-row">
+                      <span class="stat-pill" id="cardCropRes">6835 × 6835 px</span>
+                      <span class="stat-pill" id="cardCropSize">12.5 MB</span>
+                      <span class="stat-pill green" id="cardCropModePill">Vuông 1:1 Tâm</span>
+                    </div>
+                  </div>
+                  <div class="output-preview-box compact-preview">
+                    <img id="cardCropImg" src="" alt="Ảnh Crop" loading="lazy">
+                    <div class="preview-overlay-btn" onclick="openFullPreview('cardCropImg')">🔍 Xem Lớn</div>
+                  </div>
+                  <div class="output-card-footer compact">
+                    <a id="btnDownloadCardCrop" class="btn-download" href="#" download="" target="_blank" style="width: 100%; justify-content: center; padding: 8px 14px;">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      Tải File Crop (-crop.jpg)
+                    </a>
+                  </div>
+                </div>
+
+                <!-- Card 3: Downsize Output -->
+                <div class="output-card glass-card">
+                  <div class="output-card-header compact">
+                    <div class="output-card-title">
+                      <span class="output-badge downsize-badge">File 3: DOWNSIZE</span>
+                      <span class="output-card-filename" id="cardDownFilename">ten-anh-downsize.jpg</span>
+                    </div>
+                    <div class="output-stats-row">
+                      <span class="stat-pill highlight" id="cardDownRes">6835 × 10252 px</span>
+                      <span class="stat-pill" id="cardDownSize">11.3 MB (-38%)</span>
+                      <span class="stat-pill green">100% Nguyên Độ Phân Giải</span>
+                    </div>
+                  </div>
+                  <div class="output-preview-box compact-preview">
+                    <img id="cardDownImg" src="" alt="Ảnh Downsize" loading="lazy">
+                    <div class="preview-overlay-btn" onclick="openFullPreview('cardDownImg')">🔍 Xem Lớn</div>
+                  </div>
+                  <div class="output-card-footer compact">
+                    <a id="btnDownloadCardDown" class="btn-download" href="#" download="" target="_blank" style="width: 100%; justify-content: center; padding: 8px 14px; background: linear-gradient(135deg, #10b981, #059669);">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      Tải File Downsize (-downsize.jpg)
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Compact HUD Bar -->
+              <div class="compact-hud-bar glass-card">
+                <div class="hud-mini-item">
+                  <span class="hud-mini-label">Độ phân giải:</span>
+                  <span class="hud-mini-val highlight" id="hudCropOrigRes">Giữ Nguyên 100%</span>
+                </div>
+                <div class="hud-mini-item">
+                  <span class="hud-mini-label">Sắc độ:</span>
+                  <span class="hud-mini-val green">Chroma 4:4:4 (Chuẩn ICC)</span>
+                </div>
+                <div class="hud-mini-item">
+                  <span class="hud-mini-label">Quy tắc tên:</span>
+                  <span class="hud-mini-val highlight" id="hudNamingModeVal">Rút gọn 5 số (ID-bitmap)</span>
+                </div>
+                <div class="hud-mini-item">
+                  <span class="hud-mini-label">Thời gian:</span>
+                  <span class="hud-mini-val" id="hudCropTime">0.0s</span>
+                </div>
+                <div class="hud-mini-item">
+                  <span class="hud-mini-label">Lưu tại:</span>
+                  <span class="hud-mini-val code" id="hudCropSavePath" onclick="openOutputsFolder()" title="Nhấn để mở thư mục trên File Explorer">outputs/</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= VIEW 2: FOLDER BATCH MODE ================= -->
+          <div id="subViewFolder" class="crop-subview" style="display: none;">
+            <!-- Folder Selection Container -->
+            <div class="folder-selection-card glass-card">
+              <div class="folder-header-row">
+                <div class="folder-icon-circle">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </div>
+                <div>
+                  <h3 style="font-size: 17px; font-weight: 700; color: #fff;">Xử Lý Hàng Loạt Toàn Bộ Thư Mục & Nhận Diện Thư Mục Con</h3>
+                  <p style="font-size: 12.5px; color: var(--text-muted);">Tự động quét đệ quy các thư mục con, phân nhóm ảnh khoa học và xuất ra thư mục <code>outputs/</code> với <strong>cấu trúc thư mục con tương tự 100%</strong> (mỗi ảnh xuất đủ 3 file chuẩn quy cách)</p>
+                </div>
+              </div>
+
+              <!-- Two Choice Ways -->
+              <div class="folder-input-methods">
+                <!-- Method 1: Browse Folder from browser -->
+                <div class="method-card">
+                  <div class="method-title">Cách 1: Chọn Thư Mục Trực Tiếp</div>
+                  <p class="method-desc">Chọn thư mục chứa ảnh từ máy tính (tự động nhận diện cả cây thư mục con):</p>
+                  <input type="file" id="browserFolderInput" webkitdirectory directory multiple style="display: none;" onchange="handleBrowserFolderSelected(event)">
+                  <button type="button" class="btn-primary" style="width: 100%; justify-content: center; gap: 8px;" onclick="document.getElementById('browserFolderInput').click()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    Chọn Folder Trên Máy Tính
+                  </button>
+                </div>
+
+                <!-- Method 2: Enter Local Folder Path -->
+                <div class="method-card">
+                  <div class="method-title">Cách 2: Nhập Đường Dẫn Thư Mục Ổ Đĩa</div>
+                  <p class="method-desc">Đọc trực tiếp ổ đĩa siêu tốc và quét sâu tất cả folder con:</p>
+                  <div class="folder-path-input-group">
+                    <input type="text" id="inputLocalFolderPath" class="folder-text-input" placeholder="sample\MELAMINE S6" value="sample\MELAMINE S6">
+                    <button type="button" class="btn-secondary" style="padding: 8px 12px; font-size: 12px;" onclick="scanLocalFolderAction()">
+                      🔍 Quét Thư Mục
+                    </button>
+                  </div>
+                  <div style="display: flex; gap: 8px; margin-top: 8px;">
+                    <button type="button" class="btn-micro" onclick="setFolderPathSample()">Điền Mẫu: MELAMINE S6</button>
+                    <button type="button" class="btn-micro" onclick="setFolderPathInputs()">Điền: inputs/</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Folder Scan Results (Windows Explorer Style) -->
+            <div id="folderScanSummary" class="folder-scan-summary glass-card" style="display: none;">
+              <!-- Explorer Toolbar Header -->
+              <div class="explorer-toolbar">
+                <div class="explorer-toolbar-left">
+                  <div class="explorer-badge">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    <span>Tìm thấy: <strong id="scanTotalCount" class="highlight">0</strong> ảnh</span>
+                    <span class="subfolder-count-badge" id="scanSubfolderBadge" style="margin-left: 6px;">📂 0 thư mục con</span>
+                  </div>
+                  <span class="explorer-folder-path" id="scanCurrentPath" title="Thư mục">Chưa quét</span>
+                </div>
+
+                <div class="explorer-toolbar-center">
+                  <!-- View Mode Switcher: Grid vs Details List -->
+                  <div class="explorer-view-switcher">
+                    <button type="button" class="view-switch-btn active" id="btnViewModeGrid" onclick="setExplorerViewMode('grid')" title="Hiển thị dạng Lưới (Large Icons)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                      Lưới
+                    </button>
+                    <button type="button" class="view-switch-btn" id="btnViewModeList" onclick="setExplorerViewMode('list')" title="Hiển thị dạng Chi tiết theo hàng (Details List)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                      Chi Tiết
+                    </button>
+                  </div>
+                </div>
+
+                <div class="explorer-toolbar-right">
+                  <button type="button" id="btnStartBatchFolderRun" class="btn-primary pulse-btn" onclick="startProcessingFolderBatch()">
+                    🚀 BẮT ĐẦU CHUYỂN ĐỔI (<span id="scanBtnCount">0</span> ẢNH)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Subfolder Filter Navigation Bar -->
+              <div class="subfolder-nav-bar" id="subfolderNavBar">
+                <div class="subfolder-nav-label">📂 Lọc Theo Thư Mục Con:</div>
+                <div class="subfolder-nav-pills" id="subfolderNavPills">
+                  <!-- Rendered dynamically -->
+                </div>
+              </div>
+
+              <!-- Explorer Content View (with vertical scrollbar) -->
+              <div class="explorer-view-container" id="explorerViewContainer">
+                <!-- Mode 1: Grid View -->
+                <div class="explorer-grid-view" id="explorerGridView">
+                </div>
+                <!-- Mode 2: Details List View -->
+                <div class="explorer-list-view" id="explorerListView" style="display: none;">
+                  <table class="explorer-table">
+                    <thead>
+                      <tr>
+                        <th style="width: 44px;"></th>
+                        <th>Tên Tệp Ảnh Gốc</th>
+                        <th style="width: 140px;">Thư Mục Con</th>
+                        <th style="width: 90px;">Dung Lượng</th>
+                        <th style="width: 250px;">Đầu Ra Sẽ Tạo (Bộ 3 File)</th>
+                      </tr>
+                    </thead>
+                    <tbody id="explorerListTableBody">
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Explorer Sub-footer note -->
+              <div class="explorer-footer-note">
+                <span class="note-icon">💡</span>
+                <span>Mỗi ảnh gốc sẽ tự động tạo đúng <strong>3 file</strong> chuẩn hóa: <code>-fullresolution</code> (gốc nguyên bản), <code>-crop.jpg</code> (vuông 1:1) và <code>-downsize.jpg</code> (giảm dung lượng), đồng thời <strong>bảo toàn 100% cấu trúc thư mục con</strong> trong <code>outputs/</code></span>
+              </div>
+            </div>
+
+            <!-- Folder Realtime Processing Dashboard -->
+            <div id="folderProgressDashboard" class="folder-progress-dashboard glass-card" style="display: none;">
+              <div class="progress-dashboard-header">
+                <div>
+                  <h4 style="font-size: 16px; font-weight: 700; color: #fff;" id="progressDashboardTitle">Đang Chuyển Đổi Hàng Loạt...</h4>
+                  <div style="font-size: 12px; color: var(--text-muted);" id="progressDashboardSub">Tự động tạo cây thư mục con và xuất 3 file vào thư mục outputs/</div>
+                </div>
+                <div class="progress-stats-pill" id="progressStatsPill">0 / 0 Ảnh (0%)</div>
+              </div>
+
+              <!-- Main Neon Progress Bar -->
+              <div class="main-progress-bar-wrap">
+                <div id="folderMainProgressBar" class="main-progress-bar-fill" style="width: 0%;"></div>
+              </div>
+
+              <!-- Live processing log / table -->
+              <div class="batch-live-table-container">
+                <table class="batch-live-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 50px;">STT</th>
+                      <th style="width: 140px;">Thư Mục Con</th>
+                      <th>Ảnh Gốc</th>
+                      <th>File 1: Fullres</th>
+                      <th>File 2: Crop</th>
+                      <th>File 3: Downsize</th>
+                      <th style="width: 130px; text-align: right;">Trạng Thái</th>
+                    </tr>
+                  </thead>
+                  <tbody id="batchLiveTableBody">
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Bottom Complete Banner -->
+              <div id="batchCompleteBanner" class="batch-complete-banner" style="display: none;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <span style="font-size: 22px;">🎉</span>
+                  <div>
+                    <strong style="color: #10b981; font-size: 14.5px;">Đã Hoàn Tất Chuyển Đổi Toàn Bộ Ảnh Thành Công!</strong>
+                    <div style="font-size: 12px; color: var(--text-muted);">Cấu trúc thư mục con và tất cả 3 file đã được lưu chính xác trong: <code id="batchCompleteBannerPath">outputs\</code></div>
+                  </div>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                  <button type="button" class="btn-primary" onclick="openOutputsFolder()">
+                    📂 Mở Thư Mục Này
+                  </button>
+                  <button type="button" class="btn-secondary" onclick="resetFolderBatchView()">
+                    Chuyển Đổi Thư Mục Khác
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Processing Overlay (Global spinner for single & multi operations) -->
+          <div id="cropProcessingOverlay" class="crop-processing-overlay glass-card" style="display: none;">
+            <div class="spinner-core" style="border-top-color: #10b981;"></div>
+            <div class="processing-text" id="cropProcessingText">Đang xử lý Crop & Downsize...</div>
+            <div class="processing-progress-track" id="cropProcessingTrack" style="display: none; width: 85%; max-width: 340px; height: 6px; background: rgba(255,255,255,0.1); border-radius: 999px; margin-top: 14px; overflow: hidden;">
+              <div class="processing-progress-fill" id="cropProcessingFill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #06b6d4, #10b981); transition: width 0.3s ease;"></div>
+            </div>
+            <div class="processing-subtext" id="cropProcessingSubtext" style="font-size: 12px; color: #94a3b8; margin-top: 8px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3D MATERIAL STUDIO VIEW (CORONA, V-RAY, SKETCHUP, D5 RENDER) -->
+    <section class="material-3d-view" id="viewMaterial3D" style="display: none;">
+      <!-- Header Bar & Quick Path Scanner -->
+      <div class="mat-pro-header glass-card">
+        <div class="mat-pro-header-left">
+          <div class="mat-pro-badge">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+              <path d="M2 12h20"></path>
+            </svg>
+            <div>
+              <h2>STUDIO VẬT LIỆU 3D ĐA PHẦN MỀM</h2>
+              <span class="mat-pro-sub">Ghép đa kênh Base Color, Bump, Noise/Refraction • Kéo 1 script tạo thư viện 3ds Max, SketchUp & D5 Render</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mat-pro-header-right">
+          <div class="folder-path-input-group" style="min-width: 440px;">
+            <input type="text" id="inputMatFolderScan" class="folder-text-input" placeholder="sample" value="sample">
+            <button type="button" class="btn-primary" style="padding: 7px 14px; font-size: 12.5px; white-space: nowrap; gap: 6px;" onclick="scanMaterialFolderAction()">
+              🔍 Quét Thư Mục
+            </button>
+            <input type="file" id="browserMatFolderPick" webkitdirectory directory multiple style="display: none;" onchange="handleBrowserFolderPick(event)">
+            <button type="button" class="btn-secondary" style="padding: 7px 10px;" onclick="document.getElementById('browserMatFolderPick').click()" title="Chọn thư mục qua hộp thoại Explorer">
+              📂 Duyệt
+            </button>
+          </div>
+          <div class="mat-quick-fill-chips">
+            <button type="button" class="btn-micro green" onclick="setMatFolderSampleRoot()">⚡ Quét Tất Cả (sample/)</button>
+            <button type="button" class="btn-micro amber" onclick="setMatFolderSample21386()">Mẫu: 21386</button>
+            <button type="button" class="btn-micro" onclick="setMatFolderSample21387()">Mẫu: 21387</button>
+            <button type="button" class="btn-micro" onclick="setMatFolderOutputs()">Thư mục: outputs/</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Global Controls & Renderer Checkboxes Toolbar: 50% Left / 50% Right Grid -->
+      <div class="mat-global-toolbar glass-card">
+        <!-- CỘT TRÁI (50%): Đầu Ra Cần Xuất -->
+        <div class="mat-tb-col-left">
+          <div class="mat-col-title-bar">
+            <span class="mat-toolbar-label">ĐẦU RA CẦN XUẤT:</span>
+            <span class="mat-col-subhint">Chọn phần mềm mục tiêu</span>
+          </div>
+          <div class="mat-rend-checkboxes-grid">
+            <label class="mat-chk-item selected" id="lblChkCorona">
+              <input type="checkbox" id="chkTargetCorona" checked onchange="handleTargetRendererChange()">
+              <span class="chk-custom"></span>
+              <span class="chk-title">3ds Max (Corona)</span>
+              <span class="chk-tag corona">{ID}-render-3dsmax</span>
+            </label>
+            <label class="mat-chk-item" id="lblChkVrayMax">
+              <input type="checkbox" id="chkTargetVrayMax" onchange="handleTargetRendererChange()">
+              <span class="chk-custom"></span>
+              <span class="chk-title">3ds Max (V-Ray)</span>
+              <span class="chk-tag vray">{ID}-bitmap-vray</span>
+            </label>
+            <label class="mat-chk-item" id="lblChkSketchup">
+              <input type="checkbox" id="chkTargetSketchup" onchange="handleTargetRendererChange()">
+              <span class="chk-custom"></span>
+              <span class="chk-title">SketchUp (V-Ray)</span>
+              <span class="chk-tag sketchup">{ID}-render-sketchup</span>
+            </label>
+            <label class="mat-chk-item" id="lblChkD5">
+              <input type="checkbox" id="chkTargetD5" onchange="handleTargetRendererChange()">
+              <span class="chk-custom"></span>
+              <span class="chk-title">D5 Render</span>
+              <span class="chk-tag d5">{ID}-render-d5</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- CỘT PHẢI (50%): Cổng nối map + Áp dụng hàng loạt -->
+        <div class="mat-tb-col-right">
+          <div class="mat-right-top-controls">
+            <!-- Cổng nối Map 3 -->
+            <div class="mat-wire-box">
+              <span class="mat-toolbar-label">Cổng Nối Map 3:</span>
+              <select id="selNoiseTarget" class="mat-wire-dropdown" onchange="handleGlobalNoiseTargetChange(this.value)" title="Chọn chân cắm cho Map Noise trong CoronaPhysicalMtl">
+                <option value="refraction" selected>🔌 Refraction Amount (Mặc định)</option>
+                <option value="roughness">🔌 Base Roughness (Độ nhám)</option>
+                <option value="ior">🔌 Base IOR / Fresnel IOR</option>
+                <option value="displacement">🔌 Displacement (Lồi lõm)</option>
+                <option value="opacity">🔌 Opacity (Độ trong)</option>
+                <option value="none">❌ Không nối</option>
+              </select>
+            </div>
+
+            <!-- Các ô nhập thông số hàng loạt -->
+            <div class="mat-batch-inputs-wrap">
+              <span class="mat-toolbar-label">Hàng Loạt:</span>
+              <div class="mat-param-mini-group" title="Base Level">
+                <span class="mini-param-lbl">Level</span>
+                <input type="number" id="globalMatLevel" value="1.0" min="0" max="1" step="0.05" class="mat-mini-num">
+              </div>
+              <div class="mat-param-mini-group" title="Base Roughness">
+                <span class="mini-param-lbl">Rough</span>
+                <input type="number" id="globalMatRough" value="0.30" min="0" max="1" step="0.01" class="mat-mini-num">
+              </div>
+              <div class="mat-param-mini-group" title="Bump Amount">
+                <span class="mini-param-lbl">Bump</span>
+                <input type="number" id="globalMatBump" value="0.35" min="0" max="1" step="0.05" class="mat-mini-num">
+              </div>
+              <div class="mat-param-mini-group" title="Base IOR">
+                <span class="mini-param-lbl">IOR</span>
+                <input type="number" id="globalMatIor" value="1.52" min="0" max="3" step="0.01" class="mat-mini-num">
+              </div>
+            </div>
+          </div>
+
+          <!-- Nút bấm áp dụng: Chia đều 50% - 50% -->
+          <div class="mat-right-btn-group">
+            <button type="button" class="btn-primary mat-btn-batch-apply" onclick="applyGlobalParamsToAllMaterials()">
+              ⚡ Áp Dụng Cho Tất Cả
+            </button>
+            <button type="button" class="btn-secondary mat-btn-batch-adv" id="btnToggleGlobalAdv" onclick="toggleGlobalAdvPanel()">
+              ⚙️ Nâng Cao Hàng Loạt ▼
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Global Advanced Drawer for Batch Settings -->
+      <div id="panelGlobalAdvParams" class="mat-global-adv-panel glass-card" style="display: none;">
+        <div class="adv-panel-title">
+          <span>⚙️ Cài Đặt Thông Số Nâng Cao Hàng Loạt (Áp dụng cho toàn bộ vật liệu trong danh sách)</span>
+          <button type="button" class="btn-micro" onclick="toggleGlobalAdvPanel()">✕ Đóng</button>
+        </div>
+        <div class="adv-grid-cols">
+          <div class="adv-col">
+            <span class="adv-col-header">1. Preset & Metalness</span>
+            <div class="adv-input-item">
+              <label>Preset:</label>
+              <select id="globPreset" class="adv-select">
+                <option value="default" selected>Default</option>
+                <option value="wood">Wood (Gỗ Melamine/MDF)</option>
+                <option value="plastic">Plastic (Nhựa)</option>
+                <option value="glass">Glass (Kính)</option>
+                <option value="metal">Metal (Kim loại)</option>
+              </select>
+            </div>
+            <div class="adv-input-item">
+              <label>Metalness:</label>
+              <select id="globMetalness" class="adv-select">
+                <option value="0.0" selected>Non-metal (Phi kim 0.0)</option>
+                <option value="1.0">Metal (Kim loại 1.0)</option>
+              </select>
+            </div>
+            <div class="adv-input-item">
+              <label class="adv-chk-wrap">
+                <input type="checkbox" id="globThinShell"> Thin shell (no inside)
+              </label>
+            </div>
+          </div>
+
+          <div class="adv-col">
+            <span class="adv-col-header">2. Anisotropy & Translucency</span>
+            <div class="adv-input-item">
+              <label>Anisotropy Amount:</label>
+              <input type="number" id="globAniso" value="0.0" min="0" max="1" step="0.05" class="adv-num">
+            </div>
+            <div class="adv-input-item">
+              <label>Aniso Rotation (deg):</label>
+              <input type="number" id="globAnisoRot" value="0.0" min="0" max="360" step="5" class="adv-num">
+            </div>
+            <div class="adv-input-item">
+              <label>Translucency Frac:</label>
+              <input type="number" id="globTransl" value="0.0" min="0" max="1" step="0.05" class="adv-num">
+            </div>
+          </div>
+
+          <div class="adv-col">
+            <span class="adv-col-header">3. Refraction & Caustics</span>
+            <div class="adv-input-item">
+              <label>Refract Amount:</label>
+              <input type="number" id="globRefractAmount" value="0.0" min="0" max="1" step="0.05" class="adv-num">
+            </div>
+            <div class="adv-input-item">
+              <label>Dispersion:</label>
+              <input type="number" id="globDispersion" value="40.0" min="10" max="100" step="1" class="adv-num">
+            </div>
+            <div class="adv-input-item">
+              <label class="adv-chk-wrap">
+                <input type="checkbox" id="globCaustics"> Caustics (slow)
+              </label>
+            </div>
+          </div>
+
+          <div class="adv-col">
+            <span class="adv-col-header">4. Clearcoat & Opacity</span>
+            <div class="adv-input-item">
+              <label>Clearcoat Amount:</label>
+              <input type="number" id="globClearcoat" value="0.0" min="0" max="1" step="0.05" class="adv-num">
+            </div>
+            <div class="adv-input-item">
+              <label>Clearcoat Rough:</label>
+              <input type="number" id="globClearcoatRough" value="0.2" min="0" max="1" step="0.05" class="adv-num">
+            </div>
+            <div class="adv-input-item">
+              <label>Opacity Level:</label>
+              <input type="number" id="globOpacity" value="1.0" min="0" max="1" step="0.05" class="adv-num">
+            </div>
+          </div>
+        </div>
+        <div class="adv-actions-bar">
+          <button type="button" class="btn-primary" style="padding: 6px 16px; font-size: 12px;" onclick="applyGlobalAdvParamsToAll()">
+            💾 Áp Dụng Thông Số Nâng Cao Này Cho TẤT CẢ Vật Liệu
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Studio Split Layout -->
+      <div class="mat-split-layout">
+        <!-- LEFT: High-Density Compact Table (1 compact row per material) -->
+        <div class="mat-table-panel glass-card">
+          <div class="mat-table-header-bar">
+            <div class="table-bar-left">
+              <label class="mat-select-all-wrap">
+                <input type="checkbox" id="chkSelectAllMats" checked onchange="toggleSelectAllMaterials(this.checked)">
+                <span>Chọn tất cả (<span id="matSelectedCount">0</span>/<span id="matTotalCount">0</span>)</span>
+              </label>
+              <span class="mat-shared-bump-badge" id="badgeSharedBump" style="display: none;" title="Map bump dùng chung cho cả bộ sưu tập">
+                🏷️ Bump dùng chung: <strong id="lblSharedBumpName">Bump EV.jpg</strong>
+              </span>
+            </div>
+            <div class="table-bar-right">
+              <span class="table-hint">💡 Click dòng để xem 3D • Click ô ảnh để phóng to & đổi ảnh</span>
+            </div>
+          </div>
+
+          <div class="mat-table-scroll-container" id="matTableScrollContainer">
+            <table class="mat-compact-table">
+              <thead>
+                <tr>
+                  <th style="width: 36px; text-align: center;"></th>
+                  <th style="width: 60px;">Mã Số</th>
+                  <th style="min-width: 160px;">Tên Vật Liệu Đầu Ra (Tự Sinh / Sửa Riêng)</th>
+                  <th style="width: 50px; text-align: center;" title="Xem trước Map 1: Màu Gốc (Click phóng to)">Màu Gốc</th>
+                  <th style="width: 48px; text-align: center;" title="Bump height map riêng">Bump</th>
+                  <th style="width: 48px; text-align: center;" title="Tangent-space Normal map riêng">Normal</th>
+                  <th style="width: 50px; text-align: center;" title="Noise map riêng; không tự suy ra từ ảnh màu">Noise</th>
+                  <th style="width: 140px;" title="Cổng nhận Noise/Map 3 theo từng vật liệu">Cổng Nối Map 3</th>
+                  <th style="width: 56px;" title="Base Layer Level">Level</th>
+                  <th style="width: 56px;" title="Base Layer Roughness">Rough</th>
+                  <th style="width: 56px;" title="Base Layer Bump Amount">Bump</th>
+                  <th style="width: 56px;" title="Base Layer IOR">IOR</th>
+                  <th style="width: 58px; text-align: center;" title="Mở rộng thông số nâng cao chi tiết theo 3ds Max">Chi Tiết</th>
+                  <th style="width: 60px; text-align: center;" title="Nhấn để xem trước vật liệu này trên quả cầu 3D">Soi 3D</th>
+                </tr>
+              </thead>
+              <tbody id="matTableBody">
+                <!-- Nạp động -->
+              </tbody>
+            </table>
+            <div id="matEmptyScanState" class="mat-empty-state">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color: var(--text-muted); margin-bottom: 6px;">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <div>Chưa quét vật liệu nào. Nhập đường dẫn thư mục và nhấn <strong>Quét Thư Mục</strong> ở trên.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: 3D Viewport with Architectural Room Corner & Clean Controls -->
+        <div class="mat-3d-viewport-panel glass-card" id="mat3dViewportPanel">
+          <!-- Top Clean Toolbar -->
+          <!-- Top Clean Toolbar (All-Icons, Perfectly Aligned) -->
+          <div class="vp-toolbar">
+            <div class="vp-toolbar-main">
+            <!-- Left Group: Camera Views -->
+            <div class="vp-tb-group">
+              <button type="button" class="vp-icon-btn active" id="btnCamAngle" onclick="setMatCameraView('angle')" title="Góc Phối Cảnh Phòng (45°)">
+                📐
+              </button>
+              <button type="button" class="vp-icon-btn" id="btnCamClose" onclick="setMatCameraView('close')" title="Góc Cận Cảnh Quả Cầu">
+                🔍
+              </button>
+              <button type="button" class="vp-icon-btn" id="btnResetCam" onclick="resetMatCamera()" title="Đặt Lại Vị Trí Camera">
+                🔄
+              </button>
+              <label class="vp-scene-control vp-model-control" title="Chọn mẫu hình học để xem vật liệu">
+                <span>Mẫu</span>
+                <select id="selMatPreviewModel" onchange="changeMaterialPreviewModel(this.value)" aria-label="Mẫu preview vật liệu">
+                  <option value="sphere" selected>Quả cầu</option>
+                  <option value="product_ring">Vỏ vòng 21006</option>
+                </select>
+              </label>
+              <label class="vp-scale-control" title="Scale vân riêng của vật liệu đang xem; 2x làm vân lớn gấp đôi">
+                <span>Vân</span>
+                <select id="selTextureScale" onchange="updateActiveMaterialTextureScale(this.value)" aria-label="Scale vân texture">
+                  <option value="1.0" selected>1.0x</option><option value="1.1">1.1x</option><option value="1.2">1.2x</option>
+                  <option value="1.3">1.3x</option><option value="1.4">1.4x</option><option value="1.5">1.5x</option>
+                  <option value="1.6">1.6x</option><option value="1.7">1.7x</option><option value="1.8">1.8x</option>
+                  <option value="1.9">1.9x</option><option value="2.0">2.0x</option><option value="2.1">2.1x</option>
+                  <option value="2.2">2.2x</option><option value="2.3">2.3x</option><option value="2.4">2.4x</option>
+                  <option value="2.5">2.5x</option><option value="2.6">2.6x</option><option value="2.7">2.7x</option>
+                  <option value="2.8">2.8x</option><option value="2.9">2.9x</option><option value="3.0">3.0x</option>
+                </select>
+              </label>
+              <label class="vp-scene-control" title="Chọn khung cảnh cho preview và ảnh render">
+                <span>Cảnh</span>
+                <select id="selMatScenePreset" onchange="changeMatScenePreset(this.value)" aria-label="Khung cảnh vật liệu">
+                  <option value="wood_product_v1">Gỗ • ánh sáng sản phẩm</option>
+                  <option value="wood_corner">Góc phòng (cũ)</option>
+                  <option value="studio">Studio</option>
+                </select>
+              </label>
+              <label class="vp-scene-control vp-preview-quality-control" title="Độ nét của ảnh Cycles sau khi dừng chỉnh">
+                <span>Nét</span>
+                <select id="selMaterialPreviewQuality" onchange="changeMaterialPreviewQuality(this.value)" aria-label="Chất lượng ảnh preview">
+                  <option value="fast">Nhanh</option>
+                  <option value="balanced" selected>Cân bằng</option>
+                  <option value="detail">Chi tiết</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="vp-tb-divider"></div>
+
+            <!-- Center Group: Render & Lighting Controls (Icons only) -->
+            <div class="vp-tb-group">
+              <button type="button" class="vp-icon-btn btn-rt-icon" id="btnToggleRealtime" onclick="toggleRealtimeRender()" title="Bật / Tắt GPU path tracing realtime trong viewport">
+                ⚡
+              </button>
+              <button type="button" class="vp-icon-btn" id="btnToggleTurntable" onclick="toggleTurntable()" title="Bật / Tắt Tự Động Xoay Quả Cầu 360°">
+                💫
+              </button>
+              <button type="button" class="vp-icon-btn" id="btnEnvCycle" onclick="cycleStudioEnvPreset()" title="Đổi Môi Trường Ánh Sáng: Nắng Cửa Sổ / Tự Nhiên / Ban Đêm">
+                ☀️
+              </button>
+              <!-- Hidden select for full backwards compatibility -->
+              <select id="selStudioEnv" style="display: none;" onchange="changeStudioEnvPreset(this.value)">
+                <option value="window_sun">☀️ Nắng Qua Cửa Sổ</option>
+                <option value="softbox_clean">🌤️ Ánh Sáng Dịu</option>
+                <option value="dark_luxury">🌙 Hoàng Hôn / Ban Đêm</option>
+              </select>
+            </div>
+
+            <div class="vp-tb-divider"></div>
+
+            <!-- Render settings are opened on demand so the compact toolbar stays usable. -->
+            <div class="vp-tb-group">
+              <button type="button" class="vp-icon-btn btn-snapshot-4k" id="btnSnapshot4K" onclick="openMaterialRenderSettings('single')" title="Mở cài đặt render ảnh vật liệu">
+                ✨
+              </button>
+              <button type="button" class="vp-icon-btn btn-load-fullres" id="btnLoadFullRes" onclick="loadFullResTextureOnSphere()" title="Tải Ảnh Gốc Nét Căng (Full-Resolution)">
+                🖼️
+              </button>
+              <button type="button" class="vp-icon-btn btn-vp-maximize" id="btnMaximizeViewport" onclick="toggleMaximizeViewport()" title="Phóng To / Thu Nhỏ Khung 3D">
+                ⛶
+              </button>
+            </div>
+            </div>
+
+            <div class="vp-render-settings-row" id="vpRenderSettingsRow" hidden>
+              <div class="vp-render-settings-heading">
+                <strong id="vpRenderSettingsTitle">Render vật liệu đang xem • Cycles GPU</strong>
+                <button type="button" class="vp-render-close" onclick="closeMaterialRenderSettings()" aria-label="Đóng cài đặt render">×</button>
+              </div>
+              <label class="vp-render-setting">Độ phân giải
+                <select id="selCyclesResolution" class="vp-render-select" aria-label="Độ phân giải cạnh dài">
+                  <option value="1024">1K</option>
+                  <option value="2048" selected>2K</option>
+                  <option value="4096">4K</option>
+                </select>
+              </label>
+              <label class="vp-render-setting">Tỉ lệ ảnh
+                <select id="selCyclesAspect" class="vp-render-select" aria-label="Tỉ lệ ảnh" onchange="updateMaterialRenderAspectControls()">
+                  <option value="1:1" selected>1:1</option>
+                  <option value="16:9">16:9</option>
+                  <option value="9:16">9:16</option>
+                  <option value="4:3">4:3</option>
+                  <option value="3:2">3:2</option>
+                  <option value="2:3">2:3</option>
+                  <option value="custom">Tùy chỉnh</option>
+                </select>
+              </label>
+              <div class="vp-render-custom-size" id="vpRenderCustomSize" hidden>
+                <label>Rộng <input type="number" id="inpCyclesWidth" min="256" max="4096" step="1" value="2048"></label>
+                <label>Cao <input type="number" id="inpCyclesHeight" min="256" max="4096" step="1" value="2048"></label>
+              </div>
+              <label class="vp-render-setting">Mẫu
+                <select id="selCyclesSamples" class="vp-render-select" aria-label="Số mẫu Cycles">
+                  <option value="64">64 spp</option>
+                  <option value="128">128 spp</option>
+                  <option value="256">256 spp</option>
+                  <option value="512" selected>512 spp</option>
+                  <option value="1024">1024 spp</option>
+                </select>
+              </label>
+              <label class="vp-render-setting">Độ sâu ảnh
+                <select id="selCyclesOutputDepth" class="vp-render-select" aria-label="Độ sâu màu ảnh kết xuất">
+                  <option value="8">8-bit • xem/chia sẻ</option>
+                  <option value="16" selected>16-bit • hậu kỳ</option>
+                </select>
+              </label>
+              <label class="vp-render-denoise"><input type="checkbox" id="chkCyclesDenoise" checked> Khử nhiễu</label>
+              <details class="vp-render-advanced">
+                <summary>Ánh sáng, màu ảnh, UV và bump</summary>
+                <div class="vp-render-advanced-grid">
+                  <label class="vp-render-setting">Đèn chính • W
+                    <input id="renderKeyPower" type="number" min="0" max="3000" step="10" value="700">
+                  </label>
+                  <label class="vp-render-setting">Đèn chính • đường kính m
+                    <input id="renderKeySize" type="number" min="0.2" max="12" step="0.1" value="2.5">
+                  </label>
+                  <label class="vp-render-setting">Đèn bù • W
+                    <input id="renderFillPower" type="number" min="0" max="1000" step="5" value="50">
+                  </label>
+                  <label class="vp-render-setting">Đèn bù • đường kính m
+                    <input id="renderFillSize" type="number" min="0.2" max="12" step="0.1" value="3.6">
+                  </label>
+                  <label class="vp-render-setting">Đèn viền • W
+                    <input id="renderRimPower" type="number" min="0" max="1000" step="5" value="0">
+                  </label>
+                  <label class="vp-render-setting">Đèn viền • đường kính m
+                    <input id="renderRimSize" type="number" min="0.2" max="12" step="0.1" value="3">
+                  </label>
+                  <label class="vp-render-setting">World • strength
+                    <input id="renderWorldStrength" type="number" min="0" max="1.5" step="0.01" value="0.2">
+                  </label>
+                  <label class="vp-render-setting">Góc đèn • độ
+                    <input id="renderLightAngle" type="number" min="0" max="360" step="1" value="75">
+                  </label>
+                  <label class="vp-render-setting">Exposure • EV
+                    <input id="renderExposure" type="number" min="-3" max="3" step="0.1" value="0">
+                  </label>
+                  <label class="vp-render-setting">Tone mapping
+                    <select id="renderViewTransform">
+                      <option value="AgX" selected>AgX</option>
+                      <option value="Standard">Standard</option>
+                    </select>
+                  </label>
+                  <label class="vp-render-setting">Độ tương phản
+                    <select id="renderLook">
+                      <option value="AgX - Base Contrast">Cơ bản</option>
+                      <option value="AgX - Medium High Contrast" selected>Trung bình cao</option>
+                      <option value="None">Không áp look</option>
+                    </select>
+                  </label>
+                  <label class="vp-render-setting">Phòng • lặp U
+                    <input id="renderRoomRepeatU" type="number" min="0.1" max="12" step="0.1" value="5">
+                  </label>
+                  <label class="vp-render-setting">Phòng • lặp V
+                    <input id="renderRoomRepeatV" type="number" min="0.1" max="12" step="0.1" value="3">
+                  </label>
+                  <label class="vp-render-setting">Đèn chính • màu
+                    <input id="renderKeyColor" type="color" value="#ffffff">
+                  </label>
+                  <label class="vp-render-setting">Đèn bù • màu
+                    <input id="renderFillColor" type="color" value="#ffffff">
+                  </label>
+                  <label class="vp-render-setting">Đèn viền • màu
+                    <input id="renderRimColor" type="color" value="#ffffff">
+                  </label>
+                  <label class="vp-render-setting">World • màu
+                    <input id="renderWorldColor" type="color" value="#767676">
+                  </label>
+                  <div class="vp-render-advanced-divider">Vật liệu đang chọn</div>
+                  <label class="vp-render-setting">Lặp UV • U
+                    <input id="matTilingU" type="number" min="0.1" max="12" step="0.1" value="1" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Lặp UV • V
+                    <input id="matTilingV" type="number" min="0.1" max="12" step="0.1" value="1" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Xoay vân • độ
+                    <input id="matRotation" type="number" min="-180" max="180" step="1" value="0" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Tâm vùng ảnh • U
+                    <input id="matCropCenterU" type="number" min="0" max="1" step="0.01" value="0.5" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Tâm vùng ảnh • V
+                    <input id="matCropCenterV" type="number" min="0" max="1" step="0.01" value="0.5" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Kích thước vùng • U
+                    <input id="matCropSizeU" type="number" min="0.05" max="1" step="0.01" value="1" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Kích thước vùng • V
+                    <input id="matCropSizeV" type="number" min="0.05" max="1" step="0.01" value="1" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <button type="button" class="btn-secondary vp-render-reset" onclick="applyLongGrainPreset21006()">Áp dụng vân dài • 21006</button>
+                  <label class="vp-render-setting">Độ cao bump • mm
+                    <input id="matBumpDistanceMm" type="number" min="0" max="2" step="0.05" value="0.4" onchange="updateActiveMaterialBumpDistance(this.value)">
+                  </label>
+                  <button type="button" class="btn-secondary vp-render-reset" id="btnResetRenderSettings">Khôi phục preset ánh sáng</button>
+                  <button type="button" class="btn-secondary vp-render-reset" onclick="resetActiveMaterialUVSettings()">Đặt lại UV & bump</button>
+                  <span id="renderSettingsError" class="vp-render-settings-error" role="status"></span>
+                </div>
+              </details>
+              <button type="button" id="btnStartMaterialRender" class="btn-primary vp-render-start" onclick="submitMaterialRenderFromSettings()">Render vật liệu</button>
+            </div>
+            <div id="materialRenderResultSummary" class="vp-render-results" style="display:none;"></div>
+          </div>
+
+          <!-- 3D Canvas Area -->
+          <div class="mat-canvas-container" id="mat3dCanvasContainer">
+            <!-- PBR preview status; a real path-traced image is produced by the Cycles render button. -->
+            <div id="matRealtimeHUD" class="mat-rt-hud" style="display: none;">
+              <div class="rt-hud-badge">
+                <span class="rt-pulse-dot" id="rtPulseDot"></span>
+                <span id="rtStatusText">GPU path tracing • progressive samples</span>
+              </div>
+              <div class="rt-hud-meta" id="rtMetaText">GPU path tracing • Cycles preview chất lượng cao khi dừng chỉnh</div>
+            </div>
+
+            <div id="matCanvasLoading" class="mat-canvas-loader" style="display: none;">
+              <div class="spinner-core" style="border-top-color: #f59e0b;"></div>
+              <span id="lblCanvasLoaderText">Đang tải phòng 3D & vật liệu...</span>
+              <div id="materialRenderProgress" class="material-render-progress" role="progressbar" aria-label="Tiến độ render vật liệu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="material-render-progress-track"><div id="materialRenderProgressFill" class="material-render-progress-fill"></div></div>
+                <div class="material-render-progress-label"><span id="materialRenderProgressText">Đang chuẩn bị render...</span><strong id="materialRenderProgressPercent">0%</strong></div>
+              </div>
+              <button type="button" id="btnCancelMaterialRender" class="btn-secondary" style="display:none;" onclick="cancelMaterialRender()">Hủy render</button>
+            </div>
+          </div>
+
+          <!-- Bottom Controls: Level/Rough/Bump (0..1), IOR (0..3) + Dedicated Sunlight Bar -->
+          <div class="vp-bottom-controls">
+            <!-- 4 Sliders Row -->
+            <div class="vp-sliders-grid">
+              <!-- 1. Level -->
+              <div class="vp-slider-cell">
+                <div class="vp-slider-cell-head">
+                  <span class="lbl">Level</span>
+                  <span class="val" id="vpSliderLevelVal">1.00</span>
+                </div>
+                <input type="range" id="vpSliderLevel" min="0" max="1" step="0.01" value="1.00" oninput="handleViewportSliderChange('level', this.value)">
+              </div>
+
+              <!-- 2. Roughness -->
+              <div class="vp-slider-cell">
+                <div class="vp-slider-cell-head">
+                  <span class="lbl">Rough</span>
+                  <span class="val" id="vpSliderRoughVal">0.28</span>
+                </div>
+                <input type="range" id="vpSliderRough" min="0" max="1" step="0.01" value="0.28" oninput="handleViewportSliderChange('roughness', this.value)">
+              </div>
+
+              <!-- 3. Bump -->
+              <div class="vp-slider-cell">
+                <div class="vp-slider-cell-head">
+                  <span class="lbl">Bump</span>
+                  <span class="val" id="vpSliderBumpVal">0.30</span>
+                </div>
+                <input type="range" id="vpSliderBump" min="0" max="1" step="0.01" value="0.30" oninput="handleViewportSliderChange('bump', this.value)">
+              </div>
+
+              <!-- 4. IOR -->
+              <div class="vp-slider-cell">
+                <div class="vp-slider-cell-head">
+                  <span class="lbl">IOR</span>
+                  <span class="val" id="vpSliderIorVal">1.52</span>
+                </div>
+              <input type="range" id="vpSliderIor" min="0" max="3" step="0.01" value="1.52" oninput="handleViewportSliderChange('ior', this.value)">
+              <span class="vp-ior-warning" id="vpIorWarning" hidden>⚠ Giá trị dưới 1 ít gặp với điện môi</span>
+              </div>
+            </div>
+
+            <!-- Dedicated Sunlight Control Row -->
+            <div class="vp-sunlight-bar">
+              <div class="vp-sun-label">
+                <span>☀️ Nắng Cửa Sổ:</span>
+                <strong id="vpSliderLightVal">Phải (75°)</strong>
+              </div>
+              <div class="vp-sun-ctrls">
+                <button type="button" class="btn-sun-dir active" id="btnSideLightLeft" onclick="setStudioSideLight('left')" title="Nắng chiếu qua cửa sổ bên Trái">◀ Trái</button>
+                <input type="range" class="vp-sun-range" id="vpSliderLight" min="0" max="360" step="5" value="75" oninput="handleStudioLightSlider(this.value)">
+                <button type="button" class="btn-sun-dir" id="btnSideLightRight" onclick="setStudioSideLight('right')" title="Ánh sáng chiếu từ bên Phải">Phải ▶</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom HUD Status Chips -->
+          <div class="mat-vp-hud">
+            <div class="hud-chip">
+              <span class="hud-dot green"></span>
+              <span>Đang Soi: <strong id="hudMatName">Vật liệu gỗ</strong></span>
+            </div>
+            <div class="hud-chip">Bàn: <strong style="color: #94a3b8;">Xám Matte</strong></div>
+            <div class="hud-chip">Level: <strong id="hudLevelVal">1.00</strong></div>
+            <div class="hud-chip">Rough: <strong id="hudRoughnessVal">0.28</strong></div>
+            <div class="hud-chip">Bump: <strong id="hudBumpVal">0.30</strong></div>
+            <div class="hud-chip">IOR: <strong id="hudIorVal">1.52</strong></div>
+            <div class="hud-chip">Chế độ: <strong id="hudEngineVal" style="color: #94a3b8;">Preview (WebGL Raster)</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Master Export Footer Bar -->
+      <div class="mat-master-export-bar glass-card">
+        <div class="export-bar-left">
+          <div class="export-dest-group">
+            <label class="dest-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              Thư Mục Lưu Xuất:
+            </label>
+            <input type="text" id="matCustomOutputDir" class="output-folder-text-input" value="outputs" placeholder="Đường dẫn lưu gói xuất...">
+            <button type="button" class="btn-micro green" onclick="openOutputsFolder()">📂 Mở Thư Mục</button>
+          </div>
+          <div class="export-summary-text" id="matExportSummaryText">
+            Sẽ xuất: <strong id="exportCountText">0 vật liệu</strong> • Định dạng: <span id="exportTargetsText" class="highlight">3ds Max Corona</span>
+          </div>
+        </div>
+
+        <div class="export-bar-right">
+          <button type="button" id="btnStartBatchMaterialRender" class="btn-batch-render" onclick="openMaterialRenderSettings('batch')" title="Render tuần tự các vật liệu đang được chọn bằng Cycles">
+            🎞 RENDER HÀNG LOẠT
+          </button>
+          <button type="button" id="btnStartMasterExport" class="btn-primary mat-master-export-btn" onclick="startMasterMaterialExportAction()" title="Xuất thư viện vật liệu và script cài nhanh cho 3ds Max, SketchUp, D5">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            XUẤT THƯ VIỆN VẬT LIỆU
+          </button>
+          <a id="btnDownloadMasterZip" class="btn-secondary" href="#" download="" style="display: none; align-items: center; gap: 6px;">
+            📦 Tải Master ZIP
+          </a>
+        </div>
+      </div>
+    </section>
 
     <!-- BATCH VIEW -->
     <section class="batch-layout" id="viewBatch" style="display: none;">
@@ -422,8 +1731,60 @@
         <!-- Loaded dynamically -->
       </div>
     </section>
+  <!-- Fullscreen Image Lightbox Modal -->
+  <div id="imageLightbox" class="lightbox-modal" onclick="closeLightbox()" style="display: none;">
+    <div class="lightbox-content" onclick="event.stopPropagation()">
+      <div class="lightbox-close" onclick="closeLightbox()">✕ Đóng</div>
+      <img id="lightboxImg" src="" alt="Xem lớn">
+    </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <!-- Modal Soi Chi Tiết & Thay Thế Map Vật Liệu -->
+  <div id="matMapModal" class="mat-map-modal" style="display: none;" onclick="closeMatMapModal()">
+    <div class="mat-map-modal-dialog" onclick="event.stopPropagation()">
+      <div class="mat-map-modal-header">
+        <div class="mat-map-modal-title-group">
+          <span class="mat-map-badge color" id="lblMapModalType">MÀU GỐC</span>
+          <span class="mat-map-modal-filename" id="lblMapModalFileName">filename.jpg</span>
+          <span class="mat-map-modal-sub" id="lblMapModalMatName">Vật liệu: 21386</span>
+        </div>
+        <div class="mat-map-modal-actions">
+          <input type="file" id="inputReplaceMapFile" accept="image/*" style="display: none;" onchange="handleReplaceMapFileSelected(event)">
+          <button type="button" class="btn-primary" style="padding: 6px 14px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;" onclick="document.getElementById('inputReplaceMapFile').click()" title="Chọn file ảnh mới để thay thế cho map này nếu phần mềm nhận diện nhầm">
+            📂 Chọn Lại Ảnh Này
+          </button>
+          <button type="button" class="btn-secondary" onclick="closeMatMapModal()" style="font-size: 12.5px; padding: 6px 12px; cursor: pointer;">✕ Đóng</button>
+        </div>
+      </div>
+      <div class="mat-map-modal-body">
+        <div class="mat-map-modal-img-wrap">
+          <img id="imgMapModalLarge" src="" alt="Ảnh map gốc chất lượng cao">
+          <div id="matMapModalLoading" class="mat-canvas-loader" style="display: none;">
+            <div class="spinner-core" style="border-top-color: #06b6d4;"></div>
+            <span>Đang nạp ảnh gốc full-res...</span>
+          </div>
+        </div>
+      </div>
+      <div class="mat-map-modal-footer">
+        <span class="mat-map-modal-path" id="lblMapModalPath">sample\21386\21386.jpg</span>
+        <button type="button" class="btn-secondary" style="padding: 5px 14px; font-size: 11.5px; cursor: pointer;" onclick="closeMatMapModal()">Đóng Cửa Sổ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Toast Notification -->
+  <div id="appToast" class="app-toast" style="display: none;"></div>
+
+  <!-- 3D Studio & Exporting Libraries -->
+  <script src="/static/libs/three.min.js"></script>
+  <script src="/static/libs/OrbitControls.js"></script>
+  <script src="/static/libs/GLTFLoader.js"></script>
+  <script src="/static/libs/jszip.min.js"></script>
+  <script src="/static/studio/material-persistence.js?v=20261017.2"></script>
+  <script src="/static/studio/material-camera-framing.js?v=20261018.1"></script>
+  <script src="/static/studio/render-settings.js?v=20261021.2"></script>
+  <script src="/static/studio/material-uv-mapping.js?v=20261021.3"></script>
+  <script src="/static/studio/material-folder-upload.js?v=20261021.1"></script>
+  <script src="/static/app.js?v=20261021.5"></script>
 </body>
 </html>

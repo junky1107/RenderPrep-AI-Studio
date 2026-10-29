@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "default_preset": "wood_product_v1",
+  "quality_profiles": {
+    "fast": { "max_edge": 1280, "max_samples": 128, "min_samples": 32, "noise_threshold": 0.02 },
+    "balanced": { "max_edge": 1920, "max_samples": 256, "min_samples": 64, "noise_threshold": 0.01 },
+    "detail": { "max_edge": 2560, "max_samples": 512, "min_samples": 96, "noise_threshold": 0.005 }
+  },
+  "presets": {
+    "wood_corner": {
+      "label": "Góc phòng gỗ",
+      "model": "sphere",
+      "room": {
+        "floor_y": 0.795,
+        "floor_size": 14.0,
+        "wall_z": -2.2,
+        "wall_width": 16.0,
+        "wall_height": 5.0,
+        "wall_center_y": 2.5,
+        "baseboard_width": 16.0,
+        "baseboard_height": 0.12,
+        "baseboard_depth": 0.06,
+        "baseboard_z": -2.17,
+        "room_repeat_u": 5.0,
+        "room_repeat_v": 3.0,
+        "table": false,
+        "support_ring": false
+      },
+      "sphere": {
+        "radius": 0.48,
+        "position": [0.25, 1.275, 0.0]
+      },
+      "camera": {
+        "position": [0.95, 2.1, 2.9],
+        "target": [-0.65, 1.55, -0.2],
+        "fov": 38.0,
+        "aspect_fit": {
+          "focus": "sphere",
+          "screen_position": [0.4, -0.12],
+          "margin": 0.08
+        }
+      },
+      "lights": {
+        "key_position": [2.8, 3.8, 2.8],
+        "key_target": [0.25, 1.1, 0.0],
+        "key_power": 2200.0,
+        "key_size": 12.0,
+        "fill_position": [-2.8, 2.7, 2.2],
+        "fill_target": [0.25, 1.1, 0.0],
+        "fill_power": 90.0,
+        "fill_size": 3.6,
+        "rim_position": [-0.6, 3.5, -1.7],
+        "rim_target": [0.25, 1.1, 0.0],
+        "rim_power": 0.0,
+        "rim_size": 3.0,
+        "reference_angle_degrees": 75.0,
+        "world_color": [0.32, 0.34, 0.38],
+        "world_strength": 0.65
+      },
+      "color_management": {
+        "view_transform": "AgX",
+        "look": "AgX - Medium High Contrast",
+        "exposure": 0.0
+      }
+    },
+    "wood_product_v1": {
+      "label": "Gỗ • ánh sáng sản phẩm",
+      "extends": "wood_corner",
+      "lights": {
+        "key_power": 700.0,
+        "key_size": 2.5,
+        "key_color": [1.0, 1.0, 1.0],
+        "fill_power": 50.0,
+        "fill_size": 3.6,
+        "fill_color": [1.0, 1.0, 1.0],
+        "rim_power": 0.0,
+        "rim_size": 3.0,
+        "rim_color": [1.0, 1.0, 1.0],
+        "reference_angle_degrees": 75.0,
+        "world_color": [0.18, 0.18, 0.18],
+        "world_strength": 0.2
+      },
+      "color_management": {
+        "view_transform": "AgX",
+        "look": "AgX - Medium High Contrast",
+        "exposure": 0.0
+      }
+    },
+    "studio": {
+      "label": "Studio trung tính",
+      "model": "shader_ball",
+      "room": {
+        "floor_y": 0.795,
+        "floor_size": 14.0,
+        "wall_z": -2.2,
+        "wall_width": 10.0,
+        "wall_height": 5.0,
+        "wall_center_y": 2.5,
+        "baseboard_width": 10.0,
+        "baseboard_height": 0.0,
+        "baseboard_depth": 0.06,
+        "baseboard_z": -2.17,
+        "room_repeat_u": 5.0,
+        "room_repeat_v": 3.0,
+        "table": true,
+        "support_ring": true
+      },
+      "sphere": {
+        "radius": 0.48,
+        "position": [0.0, 1.275, 0.0]
+      },
+      "camera": {
+        "position": [0.0, 1.25, 2.15],
+        "target": [0.0, 1.22, 0.0],
+        "fov": 32.0,
+        "aspect_fit": {
+          "focus": "model",
+          "position": [0.0, 1.21, 0.0],
+          "radius": 0.5,
+          "screen_position": [0.0, -0.06],
+          "margin": 0.08
+        }
+      },
+      "lights": {
+        "key_position": [-3.2, 4.0, 2.8],
+        "key_target": [0.0, 1.2, 0.0],
+        "key_power": 1100.0,
+        "key_size": 3.0,
+        "fill_position": [2.8, 2.6, 2.2],
+        "fill_target": [0.0, 1.2, 0.0],
+        "fill_power": 450.0,
+        "fill_size": 2.8,
+        "rim_position": [-0.6, 3.5, -1.7],
+        "rim_target": [0.0, 1.2, 0.0],
+        "rim_power": 700.0,
+        "rim_size": 2.0,
+        "world_color": [0.32, 0.34, 0.38],
+        "world_strength": 0.28
+      },
+      "color_management": {
+        "view_transform": "AgX",
+        "look": "AgX - Medium High Contrast",
+        "exposure": 0.0
+      }
+    }
+  }
+}
