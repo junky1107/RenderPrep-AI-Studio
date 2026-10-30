@@ -1543,6 +1543,19 @@
                   <label class="vp-render-setting">Height amount
                     <input id="matHeightAmount" type="number" min="0" max="1" step="0.01" value="0.35" oninput="updateActiveMaterialSurfaceStrength('height_amount', this.value)">
                   </label>
+                  <label class="vp-render-setting">UV đang chỉnh
+                    <select id="matUvTarget" onchange="syncActiveMaterialUVControls()">
+                      <option value="global">UV chung</option>
+                      <option value="base_color">Base Color</option>
+                      <option value="height">Height / Bump</option>
+                      <option value="normal">Normal</option>
+                      <option value="noise">Noise</option>
+                    </select>
+                  </label>
+                  <label class="vp-render-setting" id="matUvOverrideWrap">
+                    <input id="matUseUvOverride" type="checkbox" onchange="toggleActiveMaterialUVOverride(this.checked)">
+                    UV riêng cho map này
+                  </label>
                   <label class="vp-render-setting">Lặp UV • U
                     <input id="matTilingU" type="number" min="0.1" max="12" step="0.1" value="1" onchange="updateActiveMaterialUVFromControls()">
                   </label>
@@ -1563,6 +1576,9 @@
                   </label>
                   <label class="vp-render-setting">Kích thước vùng • V
                     <input id="matCropSizeV" type="number" min="0.05" max="1" step="0.01" value="1" onchange="updateActiveMaterialUVFromControls()">
+                  </label>
+                  <label class="vp-render-setting">Kênh UV
+                    <input id="matUvChannel" type="number" min="1" max="99" step="1" value="1" onchange="updateActiveMaterialUVFromControls()">
                   </label>
                   <button type="button" class="btn-secondary vp-render-reset" onclick="applyLongGrainPreset21006()">Áp dụng vân dài • 21006</button>
                   <label class="vp-render-setting">Độ cao bump • mm

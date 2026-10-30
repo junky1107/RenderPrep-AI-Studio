@@ -46,6 +46,24 @@ assert.ok(Math.abs(identityUv.x - 0.37) < 1e-12);
 assert.ok(Math.abs(identityUv.y - 0.82) < 1e-12);
 assert.equal(legacy.rotation, 0);
 
+const resolved = new THREE.Texture();
+applyMaterialUvTransform(resolved, {
+  repeat_u: 2,
+  repeat_v: 3,
+  rotation_degrees: 90,
+  crop_center_u: 0.3,
+  crop_center_v: 0.65,
+  crop_size_u: 0.5,
+  crop_size_v: 0.4,
+  uv_channel: 1,
+});
+assert.ok(Math.abs(resolved.repeat.x - 1) < 1e-12);
+assert.ok(Math.abs(resolved.repeat.y - 1.2) < 1e-12);
+assert.ok(Math.abs(resolved.rotation - Math.PI / 2) < 1e-12);
+const resolvedCenter = new THREE.Vector3(0, 0, 1).applyMatrix3(resolved.matrix);
+assert.ok(Math.abs(resolvedCenter.x - 0.9) < 1e-12);
+assert.ok(Math.abs(resolvedCenter.y - 0.15) < 1e-12);
+
 const productRingGeometry = createProductRingGeometry(THREE, 0.48, 0.16, 4, 8);
 const productRingUv = productRingGeometry.attributes.uv;
 const productRingPositions = productRingGeometry.attributes.position;

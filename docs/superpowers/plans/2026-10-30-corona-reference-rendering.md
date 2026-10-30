@@ -79,11 +79,11 @@ Ruling: Display-transform differences are recorded in both manifests but do not 
 
 **Interfaces:** consume `resolve_surface`; create `resolve_map_uv(surface: dict, role: str, geometry_role: str) -> dict` trong `app/material_surface.py`, trả repeat U/V, rotation, pivot/crop và UV channel. UV riêng chỉ override khi được lưu rõ ràng.
 
-- [ ] Viết fail tests cho base 1x1, normal 5x5, height 2x3, rotation 90, crop lệch tâm và map disabled; kiểm tra effective mapping qua export, không chỉ tìm chuỗi.
-- [ ] Implement cùng quy ước mapping cho preview/Cycles/Corona export; preset legacy giữ behavior cũ. Khả năng không biểu diễn chính xác trên host phải báo unsupported, không im lặng bỏ crop.
-- [ ] Set/đọc lại color interpretation và CoronaNormal parameters qua host script; không coi `try ... catch ()` thành xác nhận gán thành công. Test map đường dẫn có khoảng trắng/Unicode/dấu quote.
+- [x] Viết fail tests cho base 1x1, normal 5x5, height 2x3, rotation 90, crop lệch tâm và map disabled; kiểm tra effective mapping qua export, không chỉ tìm chuỗi.
+- [x] Implement cùng quy ước mapping cho preview/Cycles/Corona export; preset legacy giữ behavior cũ. Crop được mã hóa vào tiling/offset của bitmap; channel không được preview hỗ trợ sẽ báo rõ.
+- [ ] Set/đọc lại color interpretation và CoronaNormal parameters qua host script; code đã sinh readback/log nhưng chỉ được đánh dấu xong sau khi chạy host. Test map đường dẫn có khoảng trắng/Unicode/dấu quote.
 - [ ] Probe checker bất đối xứng trong Cycles và Max; verify cả UV trên vật thể và map-level transform. Kiểm chứng native normal convention bằng texture mẫu có hướng rõ ràng.
-- [ ] Chạy Python export/UV tests và runtime probes khi có host; đánh dấu host chưa chạy là pending, review và commit.
+- [x] Chạy Python export/UV tests, Blender probe và review diff; native host probes remain pending until 3ds Max/Corona is installed. Commit task.
 
 ## Task 4: Backend Corona native có kiểm soát
 

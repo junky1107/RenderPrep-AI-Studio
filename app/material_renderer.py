@@ -25,7 +25,7 @@ from app.config import BASE_DIR, OUTPUTS_DIR, TEMP_DIR
 from app.material_output_paths import OutputPathError, plan_render_outputs
 from app.material_scene_spec import SceneSpecError, resolve_scene_spec, scene_spec_hash
 from app.material_quality import QualityProfileError, resolve_quality
-from app.material_surface import MaterialSurfaceError, resolve_surface
+from app.material_surface import MaterialSurfaceError, resolve_map_uv, resolve_surface
 
 RENDER_OUTPUT_DIR = OUTPUTS_DIR / "material_renders"
 MATERIAL_PREVIEW_DIR = TEMP_DIR / "material_previews"
@@ -310,7 +310,8 @@ def _build_render_provenance(spec: Dict[str, Any], worker_metadata: Dict[str, An
             "bump_amount", "bump_distance_mm", "ior", "texture_scale",
             "tiling_u", "tiling_v", "rotation_degrees", "uv_crop_center_u", "uv_crop_center_v",
             "uv_crop_size_u", "uv_crop_size_v", "metalness", "clearcoat",
-            "clearcoat_rough", "refract_amount", "opacity",
+            "clearcoat_rough", "refract_amount", "opacity", "map_uv", "map_color_space",
+            "normal_convention",
         )
     }
     record = {
@@ -343,6 +344,30 @@ def _build_render_provenance(spec: Dict[str, Any], worker_metadata: Dict[str, An
     canonical = json.dumps(record, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     record["snapshot_hash"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return record
+
+
+def _resolve_surface_map_uvs(surface: Dict[str, Any], scene: Dict[str, Any]) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    """Resolve independent UV transforms for the preview object and room surfaces."""
+    room = scene.get("room") or {}
+    surface_with_geometry = {
+        **surface,
+        "geometry_uv_defaults": {
+            "material": {},
+            "room_floor": {
+                "repeat_u": room.get("room_repeat_u", 5.0),
+                "repeat_v": room.get("room_repeat_v", 3.0),
+                "rotation_degrees": 90.0,
+            },
+            "room_wall": {
+                "repeat_u": room.get("room_repeat_u", 5.0),
+                "repeat_v": room.get("room_repeat_v", 3.0),
+            },
+        },
+    }
+    return {
+        geometry: {role: resolve_map_uv(surface_with_geometry, role, geometry) for role in surface["maps"]}
+        for geometry in ("material", "room_floor", "room_wall")
+    }
 
 
 def render_material_cycles(
@@ -465,6 +490,7 @@ def render_material_cycles(
         )
     except SceneSpecError as exc:
         raise MaterialRenderError(str(exc), 422) from exc
+    map_uv = _resolve_surface_map_uvs(surface, scene)
     spec = {
         "name": str(material.get("custom_name") or material.get("id") or "Material")[:120],
         "model": "legacy" if params.get("corona_model") == "legacy" else "physical",
@@ -476,11 +502,14 @@ def render_material_cycles(
         "noise_kind": str(maps["noise"].get("map_kind") or "scalar"),
         "noise_target": str(params.get("noise_target") or "refraction"),
         "surface_mode": surface["mode"],
+        "map_uv": map_uv,
+        "map_color_space": {role: surface["maps"][role]["color_space"] for role in surface["maps"]},
+        "normal_convention": surface["maps"]["normal"]["normal_convention"] or "unknown",
         "normal_strength": surface["normal_strength"],
         "height_amount": surface["height_amount"],
         "level": _clamp_number(params.get("level"), 1.0, 0.0, 1.0),
         "roughness": _clamp_number(params.get("roughness"), 0.3, 0.0, 1.0),
-        "bump_amount": surface["height_amount"],
+        "bump_amount": _clamp_number(params.get("bump"), 0.35, 0.0, 1.0),
         "bump_distance_mm": surface["height_distance_mm"],
         "ior": _clamp_number(params.get("ior"), 1.52, 0.0, 3.0),
         "texture_scale": _clamp_number(params.get("texture_scale"), 1.0, 1.0, 3.0),

@@ -2631,14 +2631,6 @@ function syncWoodCornerRoomMaterials() {
   if (!floorMaterial || !wallMaterial) return;
   const active = studioMatState.materials?.[studioMatState.activeIdx];
   const params = active?.params || state.params || {};
-  const scale = Math.max(1, Math.min(3, Number(params.texture_scale ?? params.textureScale ?? state.params.textureScale) || 1));
-  const tilingU = Math.max(0.1, Math.min(12, Number(params.tiling_u ?? params.tilingU ?? state.params.tilingU) || 1));
-  const tilingV = Math.max(0.1, Math.min(12, Number(params.tiling_v ?? params.tilingV ?? state.params.tilingV) || 1));
-  const rotationDegrees = Number(params.rotation ?? state.params.rotation) || 0;
-  const cropCenterU = Number(params.uv_crop_center_u ?? params.uvCropCenterU ?? state.params.uvCropCenterU ?? 0.5);
-  const cropCenterV = Number(params.uv_crop_center_v ?? params.uvCropCenterV ?? state.params.uvCropCenterV ?? 0.5);
-  const cropSizeU = Number(params.uv_crop_size_u ?? params.uvCropSizeU ?? state.params.uvCropSizeU ?? 1);
-  const cropSizeV = Number(params.uv_crop_size_v ?? params.uvCropSizeV ?? state.params.uvCropSizeV ?? 1);
   const level = Math.max(0, Math.min(1, Number(params.level ?? state.params.level) || 0));
   const roughness = Math.max(0, Math.min(1, Number(params.roughness ?? state.params.roughness) || 0));
   const legacyBumpAmount = Math.max(0, Math.min(1, Number(params.bump ?? params.bumpAmount ?? state.params.bumpAmount) || 0));
@@ -2649,12 +2641,12 @@ function syncWoodCornerRoomMaterials() {
   const noiseTarget = params.noise_target || "refraction";
   const noiseTexture = state.currentNoiseMap;
   const sources = {
-    map: state.currentTexture,
-    bumpMap: heightTexture,
-    normalMap: normalTexture,
-    roughnessMap: noiseTarget === "roughness" ? noiseTexture : null,
-    transmissionMap: noiseTarget === "refraction" ? noiseTexture : null,
-    alphaMap: noiseTarget === "opacity" ? noiseTexture : null
+    map: [state.currentTexture, "base_color"],
+    bumpMap: [heightTexture, "height"],
+    normalMap: [normalTexture, "normal"],
+    roughnessMap: [noiseTarget === "roughness" ? noiseTexture : null, "noise"],
+    transmissionMap: [noiseTarget === "refraction" ? noiseTexture : null, "noise"],
+    alphaMap: [noiseTarget === "opacity" ? noiseTexture : null, "noise"],
   };
   const room = state.sceneSpec?.room || {};
   const roomRepeatU = Number(room.room_repeat_u || 5);
@@ -2663,7 +2655,7 @@ function syncWoodCornerRoomMaterials() {
     material.userData = material.userData || {};
     const cache = material.userData.studioTextureClones || (material.userData.studioTextureClones = {});
     let textureChanged = false;
-    for (const [property, source] of Object.entries(sources)) {
+    for (const [property, [source, role]] of Object.entries(sources)) {
       const previous = cache[property];
       if (previous?.source !== source) {
         previous?.texture?.dispose();
@@ -2675,23 +2667,13 @@ function syncWoodCornerRoomMaterials() {
       const texture = cache[property]?.texture;
       if (texture) {
         texture.userData = texture.userData || {};
-        const textureRotation = rotationDegrees + (floorSurface ? 90 : 0);
-        const signature = [
-          roomRepeatU, roomRepeatV, scale, tilingU, tilingV, textureRotation,
-          cropCenterU, cropCenterV, cropSizeU, cropSizeV,
-        ].map(value => Number(value).toFixed(5)).join(":");
+        const geometryRole = floorSurface ? "room_floor" : "room_wall";
+        const uv = resolveMaterialMapUV(active, role, geometryRole);
+        const signature = JSON.stringify(uv);
         if (texture.userData.studioSignature !== signature) {
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.RepeatWrapping;
-          applyMaterialUvTransform(texture, {
-            tiling_u: tilingU,
-            tiling_v: tilingV,
-            rotation: textureRotation,
-            uv_crop_center_u: cropCenterU,
-            uv_crop_center_v: cropCenterV,
-            uv_crop_size_u: cropSizeU,
-            uv_crop_size_v: cropSizeV,
-          }, { repeatU: roomRepeatU, repeatV: roomRepeatV, textureScale: scale });
+          if (uv) applyMaterialUvTransform(texture, uv);
           texture.userData.studioSignature = signature;
         }
       }
@@ -2700,8 +2682,8 @@ function syncWoodCornerRoomMaterials() {
     material.roughness = roughness;
     material.metalness = Math.max(0, Math.min(1, Number(params.metalness ?? state.params.metalness) || 0));
     material.ior = Math.max(0, Math.min(3, Number(params.ior ?? state.params.ior) || 1.52));
-    material.bumpScale = (surface?.height_amount ?? legacyBumpAmount) * materialBumpDistanceMeters(params);
-    const normalStrength = surface?.normal_strength ?? legacyBumpAmount;
+    material.bumpScale = legacyBumpAmount * (surface?.height_amount ?? 1) * materialBumpDistanceMeters(params);
+    const normalStrength = legacyBumpAmount * (surface?.normal_strength ?? 1);
     material.normalScale.set(normalStrength, normalStrength);
     material.transmission = Math.max(0, Math.min(1, Number(params.refract_amount ?? state.params.transmission) || 0));
     material.opacity = Math.max(0, Math.min(1, Number(params.opacity ?? 1)));
@@ -3102,7 +3084,7 @@ function getPathTracerMaterialConfig() {
       model: active.params?.corona_model || "physical",
       params: {
         ...(active.params || {}),
-        bump: surface.height_amount,
+        bump: Number(active.params?.bump ?? 0.35),
         height_amount: surface.height_amount,
         normal_strength: surface.normal_strength,
         bump_distance_mm: surface.height_distance_mm,
@@ -4946,8 +4928,7 @@ function loadMatTextureFromUrl(url, fileName, requestToken = null) {
     texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    const grainScale = getActiveMaterialTextureScale();
-    applyMaterialUvTransform(texture, activeMaterialSurfaceValues(), { textureScale: grainScale });
+    applyMaterialUvForRole(texture, studioMatState.materials[studioMatState.activeIdx], "base_color", "material");
     texture.needsUpdate = true;
     mat3dSceneState.currentTexture = texture;
 
@@ -5104,7 +5085,15 @@ function applyMatPreset(key) {
     mat3dSceneState.sphereMaterial.roughness = p.roughness;
     mat3dSceneState.sphereMaterial.ior = p.ior;
     mat3dSceneState.sphereMaterial.metalness = p.metal;
-    mat3dSceneState.sphereMaterial.normalScale.set(p.bump, p.bump);
+    const activeSurface = studioMatState.activeIdx >= 0
+      ? resolveMaterialSurface(studioMatState.materials[studioMatState.activeIdx])
+      : null;
+    mat3dSceneState.sphereMaterial.normalScale.set(
+      p.bump * (activeSurface?.normal_strength ?? 1), p.bump * (activeSurface?.normal_strength ?? 1)
+    );
+    mat3dSceneState.sphereMaterial.bumpScale = p.bump * (activeSurface?.height_amount ?? 1) * materialBumpDistanceMeters(
+      studioMatState.materials[studioMatState.activeIdx]?.params || mat3dSceneState.params
+    );
     updateMatEnvIntensity();
   }
 
@@ -5168,7 +5157,12 @@ function handleMatBumpSlider(val) {
   if (numInput) numInput.value = num;
 
   if (mat3dSceneState.sphereMaterial) {
-    mat3dSceneState.sphereMaterial.normalScale.set(num, num);
+    const active = studioMatState.materials[studioMatState.activeIdx];
+    const surface = active ? resolveMaterialSurface(active) : null;
+    mat3dSceneState.sphereMaterial.normalScale.set(
+      num * (surface?.normal_strength ?? 1), num * (surface?.normal_strength ?? 1)
+    );
+    mat3dSceneState.sphereMaterial.bumpScale = num * (surface?.height_amount ?? 1) * materialBumpDistanceMeters(active?.params || mat3dSceneState.params);
     mat3dSceneState.sphereMaterial.needsUpdate = true;
   }
   updateMatHUD();
@@ -5197,20 +5191,14 @@ function handleMatWorkflowChange(wf) {
 
 function updateMatUV() {
   const params = mat3dSceneState.params || {};
-  const readOptionalControl = (id, fallback) => {
-    const raw = document.getElementById(id)?.value;
-    const parsed = raw == null ? Number.NaN : Number.parseFloat(raw);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  };
-  const u = Math.max(0.1, Math.min(12, readOptionalControl("matTilingU", Number(params.tilingU) || 1.0)));
-  const v = Math.max(0.1, Math.min(12, readOptionalControl("matTilingV", Number(params.tilingV) || 1.0)));
-  const rotation = Number(params.rotation);
-  const rot = readOptionalControl("matRotation", Number.isFinite(rotation) ? rotation : 0.0);
-  const cropCenterU = readOptionalControl("matCropCenterU", Number(params.uvCropCenterU ?? 0.5));
-  const cropCenterV = readOptionalControl("matCropCenterV", Number(params.uvCropCenterV ?? 0.5));
-  const cropSizeU = readOptionalControl("matCropSizeU", Number(params.uvCropSizeU ?? 1.0));
-  const cropSizeV = readOptionalControl("matCropSizeV", Number(params.uvCropSizeV ?? 1.0));
-
+  const active = studioMatState.materials[studioMatState.activeIdx];
+  const u = Math.max(0.1, Math.min(12, Number(params.tiling_u ?? params.tilingU) || 1.0));
+  const v = Math.max(0.1, Math.min(12, Number(params.tiling_v ?? params.tilingV) || 1.0));
+  const rot = Number.isFinite(Number(params.rotation)) ? Number(params.rotation) : 0;
+  const cropCenterU = Number(params.uv_crop_center_u ?? params.uvCropCenterU ?? 0.5);
+  const cropCenterV = Number(params.uv_crop_center_v ?? params.uvCropCenterV ?? 0.5);
+  const cropSizeU = Number(params.uv_crop_size_u ?? params.uvCropSizeU ?? 1);
+  const cropSizeV = Number(params.uv_crop_size_v ?? params.uvCropSizeV ?? 1);
   mat3dSceneState.params.tilingU = u;
   mat3dSceneState.params.tilingV = v;
   mat3dSceneState.params.rotation = rot;
@@ -5218,24 +5206,39 @@ function updateMatUV() {
   mat3dSceneState.params.uvCropCenterV = cropCenterV;
   mat3dSceneState.params.uvCropSizeU = cropSizeU;
   mat3dSceneState.params.uvCropSizeV = cropSizeV;
-  const grainScale = getActiveMaterialTextureScale();
-  const mappingParams = {
-    tiling_u: u,
-    tiling_v: v,
-    rotation: rot,
-    uv_crop_center_u: cropCenterU,
-    uv_crop_center_v: cropCenterV,
-    uv_crop_size_u: cropSizeU,
-    uv_crop_size_v: cropSizeV,
-  };
-  [
-    mat3dSceneState.currentTexture,
-    mat3dSceneState.currentNormalMap,
-    mat3dSceneState.currentBumpMap,
-    mat3dSceneState.currentNoiseMap,
-  ].forEach(texture => {
-    if (texture) applyMaterialUvTransform(texture, mappingParams, { textureScale: grainScale });
-  });
+  const textures = [
+    [mat3dSceneState.currentTexture, "base_color"],
+    [mat3dSceneState.currentBumpMap, "height"],
+    [mat3dSceneState.currentNormalMap, "normal"],
+    [mat3dSceneState.currentNoiseMap, "noise"],
+  ];
+  for (const [texture, role] of textures) {
+    if (texture) applyMaterialUvForRole(texture, active, role, "material");
+  }
+}
+
+function resolveMaterialMapUV(material, role, geometryRole = "material") {
+  if (!material || !window.MaterialSurfaceState) return null;
+  const surface = resolveMaterialSurface(material);
+  return window.MaterialSurfaceState.resolveMapUV(surface, role, geometryRole);
+}
+
+function applyMaterialUvForRole(texture, material, role, geometryRole = "material") {
+  if (!texture) return null;
+  const uv = resolveMaterialMapUV(material, role, geometryRole);
+  if (uv) {
+    applyMaterialUvTransform(texture, uv);
+    if (uv.uv_channel > 1) {
+      mat3dSceneState.unsupportedUvChannelWarnings = mat3dSceneState.unsupportedUvChannelWarnings || new Set();
+      const warningKey = `${role}:${uv.uv_channel}`;
+      if (!mat3dSceneState.unsupportedUvChannelWarnings.has(warningKey)) {
+        mat3dSceneState.unsupportedUvChannelWarnings.add(warningKey);
+        showToast(`Preview realtime chưa hỗ trợ UV channel ${uv.uv_channel} cho map ${role}; Cycles/Corona sẽ báo khả năng áp dụng riêng.`);
+      }
+    }
+  }
+  else applyMaterialUvTransform(texture, activeMaterialSurfaceValues(), { textureScale: getActiveMaterialTextureScale() });
+  return uv;
 }
 
 function activeMaterialSurfaceValues() {
@@ -5250,6 +5253,7 @@ function activeMaterialSurfaceValues() {
     uv_crop_center_v: numeric(params.uv_crop_center_v ?? params.uvCropCenterV, 0.5),
     uv_crop_size_u: numeric(params.uv_crop_size_u ?? params.uvCropSizeU, 1),
     uv_crop_size_v: numeric(params.uv_crop_size_v ?? params.uvCropSizeV, 1),
+    uv_channel: Math.max(1, Math.min(99, Math.trunc(numeric(params.uv_channel, 1)))),
     bump_distance_mm: numeric(params.bump_distance_mm, 0.8),
   };
 }
@@ -5331,8 +5335,12 @@ function updateActiveMaterialSurfaceStrength(field, value) {
   scheduleMaterialDocumentSave(material);
   syncActiveMaterialSurfaceControls(material);
   if (mat3dSceneState.sphereMaterial) {
-    mat3dSceneState.sphereMaterial.normalScale.set(material.surface.normal_strength, material.surface.normal_strength);
-    mat3dSceneState.sphereMaterial.bumpScale = material.surface.height_amount * materialBumpDistanceMeters(material.params);
+    const overallBump = Number(material.params?.bump ?? 0.35);
+    mat3dSceneState.sphereMaterial.normalScale.set(
+      overallBump * material.surface.normal_strength,
+      overallBump * material.surface.normal_strength
+    );
+    mat3dSceneState.sphereMaterial.bumpScale = overallBump * material.surface.height_amount * materialBumpDistanceMeters(material.params);
     mat3dSceneState.sphereMaterial.needsUpdate = true;
   }
   syncWoodCornerRoomMaterials();
@@ -5394,19 +5402,75 @@ function syncActiveMaterialSurfaceControls(material = studioMatState.materials[s
     }
   }
   [
-    ["matTilingU", values.tiling_u],
-    ["matTilingV", values.tiling_v],
-    ["matRotation", values.rotation],
-    ["matCropCenterU", values.uv_crop_center_u],
-    ["matCropCenterV", values.uv_crop_center_v],
-    ["matCropSizeU", values.uv_crop_size_u],
-    ["matCropSizeV", values.uv_crop_size_v],
     ["matBumpDistanceMm", values.bump_distance_mm],
   ].forEach(([id, value]) => {
     const control = document.getElementById(id);
     if (control) control.value = String(value);
   });
+  syncActiveMaterialUVControls(material);
   updateMatUV();
+}
+
+function syncActiveMaterialUVControls(material = studioMatState.materials[studioMatState.activeIdx]) {
+  const target = document.getElementById("matUvTarget")?.value || "global";
+  const useOverride = document.getElementById("matUseUvOverride");
+  const overrideWrap = document.getElementById("matUvOverrideWrap");
+  const uvFieldIds = ["matTilingU", "matTilingV", "matRotation", "matCropCenterU", "matCropCenterV", "matCropSizeU", "matCropSizeV", "matUvChannel"];
+  let values = activeMaterialSurfaceValues();
+  let hasOverride = false;
+  if (material && target !== "global" && window.MaterialSurfaceState) {
+    try {
+      const surface = resolveMaterialSurface(material);
+      const resolved = window.MaterialSurfaceState.resolveMapUV(surface, target, "material");
+      const textureScale = Number(surface.default_uv?.texture_scale ?? 1);
+      values = {
+        tiling_u: resolved.repeat_u * textureScale,
+        tiling_v: resolved.repeat_v * textureScale,
+        rotation: resolved.rotation_degrees,
+        uv_crop_center_u: resolved.crop_center_u,
+        uv_crop_center_v: resolved.crop_center_v,
+        uv_crop_size_u: resolved.crop_size_u,
+        uv_crop_size_v: resolved.crop_size_v,
+        uv_channel: resolved.uv_channel,
+      };
+      hasOverride = Object.keys(surface.maps[target]?.uv || {}).length > 0;
+    } catch (_) {
+      hasOverride = false;
+    }
+  }
+  if (target === "global" && material?.params) {
+    const params = material.params;
+    values = {
+      tiling_u: Number(params.tiling_u ?? params.tilingU ?? 1),
+      tiling_v: Number(params.tiling_v ?? params.tilingV ?? 1),
+      rotation: Number(params.rotation ?? 0),
+      uv_crop_center_u: Number(params.uv_crop_center_u ?? params.uvCropCenterU ?? 0.5),
+      uv_crop_center_v: Number(params.uv_crop_center_v ?? params.uvCropCenterV ?? 0.5),
+      uv_crop_size_u: Number(params.uv_crop_size_u ?? params.uvCropSizeU ?? 1),
+      uv_crop_size_v: Number(params.uv_crop_size_v ?? params.uvCropSizeV ?? 1),
+      uv_channel: Number(params.uv_channel ?? 1),
+    };
+  }
+  if (overrideWrap) overrideWrap.style.display = target === "global" ? "none" : "";
+  if (useOverride) {
+    useOverride.checked = target === "global" ? false : hasOverride;
+    useOverride.disabled = target === "global" || !material;
+  }
+  const fieldsEnabled = target === "global" || hasOverride;
+  for (const id of uvFieldIds) {
+    const control = document.getElementById(id);
+    if (control) control.disabled = !fieldsEnabled;
+  }
+  const fields = [
+    ["matTilingU", values.tiling_u], ["matTilingV", values.tiling_v], ["matRotation", values.rotation],
+    ["matCropCenterU", values.uv_crop_center_u], ["matCropCenterV", values.uv_crop_center_v],
+    ["matCropSizeU", values.uv_crop_size_u], ["matCropSizeV", values.uv_crop_size_v],
+    ["matUvChannel", values.uv_channel],
+  ];
+  for (const [id, value] of fields) {
+    const control = document.getElementById(id);
+    if (control && Number.isFinite(Number(value))) control.value = String(value);
+  }
 }
 
 function updateActiveMaterialUVFromControls() {
@@ -5421,6 +5485,8 @@ function updateActiveMaterialUVFromControls() {
     return value;
   };
   try {
+    const target = document.getElementById("matUvTarget")?.value || "global";
+    if (target !== "global" && !document.getElementById("matUseUvOverride")?.checked) return true;
     const tilingU = read("matTilingU", 1, 0.1, 12);
     const tilingV = read("matTilingV", 1, 0.1, 12);
     const rotation = read("matRotation", 0, -180, 180);
@@ -5428,25 +5494,40 @@ function updateActiveMaterialUVFromControls() {
     const cropCenterV = read("matCropCenterV", 0.5, 0, 1);
     const cropSizeU = read("matCropSizeU", 1, 0.05, 1);
     const cropSizeV = read("matCropSizeV", 1, 0.05, 1);
+    const uvChannel = read("matUvChannel", 1, 1, 99);
+    if (!Number.isInteger(uvChannel)) throw new Error("Kênh UV phải là số nguyên từ 1 đến 99.");
     if (cropCenterU < cropSizeU / 2 || cropCenterU > 1 - cropSizeU / 2
       || cropCenterV < cropSizeV / 2 || cropCenterV > 1 - cropSizeV / 2) {
       throw new Error("Vùng ảnh phải nằm trọn trong map. Hãy giảm kích thước trước khi đổi tâm.");
     }
+    const uv = {
+      repeat_u: tilingU, repeat_v: tilingV, rotation_degrees: rotation,
+      crop_center_u: cropCenterU, crop_center_v: cropCenterV,
+      crop_size_u: cropSizeU, crop_size_v: cropSizeV, uv_channel: uvChannel,
+    };
     active.params = active.params || {};
-    active.params.tiling_u = tilingU;
-    active.params.tiling_v = tilingV;
-    active.params.rotation = rotation;
-    active.params.uv_crop_center_u = cropCenterU;
-    active.params.uv_crop_center_v = cropCenterV;
-    active.params.uv_crop_size_u = cropSizeU;
-    active.params.uv_crop_size_v = cropSizeV;
-    mat3dSceneState.params.tilingU = tilingU;
-    mat3dSceneState.params.tilingV = tilingV;
-    mat3dSceneState.params.rotation = rotation;
-    mat3dSceneState.params.uvCropCenterU = cropCenterU;
-    mat3dSceneState.params.uvCropCenterV = cropCenterV;
-    mat3dSceneState.params.uvCropSizeU = cropSizeU;
-    mat3dSceneState.params.uvCropSizeV = cropSizeV;
+    if (target === "global") {
+      active.params.tiling_u = tilingU;
+      active.params.tiling_v = tilingV;
+      active.params.rotation = rotation;
+      active.params.uv_crop_center_u = cropCenterU;
+      active.params.uv_crop_center_v = cropCenterV;
+      active.params.uv_crop_size_u = cropSizeU;
+      active.params.uv_crop_size_v = cropSizeV;
+      active.params.uv_channel = uvChannel;
+      mat3dSceneState.params.tilingU = tilingU;
+      mat3dSceneState.params.tilingV = tilingV;
+      mat3dSceneState.params.rotation = rotation;
+      mat3dSceneState.params.uvCropCenterU = cropCenterU;
+      mat3dSceneState.params.uvCropCenterV = cropCenterV;
+      mat3dSceneState.params.uvCropSizeU = cropSizeU;
+      mat3dSceneState.params.uvCropSizeV = cropSizeV;
+    } else {
+      const surface = resolveMaterialSurface(active);
+      surface.maps[target].uv = uv;
+      storeMaterialSurface(active, surface);
+    }
+    syncActiveMaterialUVControls(active);
     updateMatUV();
     scheduleMaterialDocumentSave(active);
     resetRealtimePass();
@@ -5457,6 +5538,28 @@ function updateActiveMaterialUVFromControls() {
   } catch (error) {
     const status = document.getElementById("renderSettingsError");
     if (status) status.textContent = error.message || "Thông số UV không hợp lệ.";
+    return false;
+  }
+}
+
+function toggleActiveMaterialUVOverride(enabled) {
+  const active = studioMatState.materials[studioMatState.activeIdx];
+  const target = document.getElementById("matUvTarget")?.value || "global";
+  if (!active || target === "global") return false;
+  if (enabled) return updateActiveMaterialUVFromControls();
+  try {
+    const surface = resolveMaterialSurface(active);
+    surface.maps[target].uv = {};
+    storeMaterialSurface(active, surface);
+    scheduleMaterialDocumentSave(active);
+    syncActiveMaterialUVControls(active);
+    updateMatUV();
+    resetRealtimePass();
+    queueAccurateMaterialPreview(300);
+    return true;
+  } catch (error) {
+    const status = document.getElementById("renderSettingsError");
+    if (status) status.textContent = error.message || "Không thể xóa UV riêng của map.";
     return false;
   }
 }
@@ -5487,11 +5590,29 @@ function updateActiveMaterialBumpDistance(value) {
 }
 
 function resetActiveMaterialUVSettings() {
+  const active = studioMatState.materials[studioMatState.activeIdx];
+  const target = document.getElementById("matUvTarget")?.value || "global";
+  if (active && target !== "global") {
+    try {
+      const surface = resolveMaterialSurface(active);
+      surface.maps[target].uv = {};
+      storeMaterialSurface(active, surface);
+      scheduleMaterialDocumentSave(active);
+      syncActiveMaterialUVControls(active);
+      updateMatUV();
+      resetRealtimePass();
+      queueAccurateMaterialPreview(300);
+    } catch (error) {
+      const status = document.getElementById("renderSettingsError");
+      if (status) status.textContent = error.message || "Không thể khôi phục UV map.";
+    }
+    return;
+  }
   const distance = mat3dSceneState.scenePreset === "wood_product_v1" ? 0.4 : 0.8;
   [
     ["matTilingU", 1], ["matTilingV", 1], ["matRotation", 0],
     ["matCropCenterU", 0.5], ["matCropCenterV", 0.5],
-    ["matCropSizeU", 1], ["matCropSizeV", 1], ["matBumpDistanceMm", distance],
+    ["matCropSizeU", 1], ["matCropSizeV", 1], ["matUvChannel", 1], ["matBumpDistanceMm", distance],
   ].forEach(([id, value]) => {
     const control = document.getElementById(id);
     if (control) control.value = String(value);
@@ -6045,8 +6166,9 @@ function updateMatAdvParam(idx, key, val) {
         material.needsUpdate = true;
       }
       if (key === "bump") {
-        material.bumpScale = numeric * materialBumpDistanceMeters(studioMatState.materials[idx].params);
-        material.normalScale.set(numeric, numeric);
+        const surface = resolveMaterialSurface(studioMatState.materials[idx]);
+        material.bumpScale = numeric * surface.height_amount * materialBumpDistanceMeters(studioMatState.materials[idx].params);
+        material.normalScale.set(numeric * surface.normal_strength, numeric * surface.normal_strength);
         material.needsUpdate = true;
       }
       if (key === "ior") {
@@ -6148,12 +6270,6 @@ function updateMatParamItem(idx, key, val) {
   const num = Number.isFinite(parsed) ? (range ? Math.max(range[0], Math.min(range[1], parsed)) : parsed) : 0;
   const activeMaterial = studioMatState.materials[idx];
   activeMaterial.params[key] = num;
-  if (key === "bump") {
-    try {
-      window.MaterialSurfaceState.setStrength(activeMaterial, "height_amount", num, studioMatState.sharedBump || null);
-      window.MaterialSurfaceState.setStrength(activeMaterial, "normal_strength", num, studioMatState.sharedBump || null);
-    } catch (_) {}
-  }
   scheduleMaterialDocumentSave(activeMaterial);
   const inputIndex = { level: 0, roughness: 1, bump: 2, ior: 3 }[key];
   const row = document.getElementById(`matRow_${idx}`);
@@ -6189,8 +6305,9 @@ function updateMatParamItem(idx, key, val) {
     // 3. Bump: Cường độ rãnh vân gỗ nổi khối vi mô (0 tới 1)
     if (key === "bump") {
       const bScale = Math.max(0.0, Math.min(1.0, num));
-      mat3dSceneState.sphereMaterial.bumpScale = bScale * materialBumpDistanceMeters(studioMatState.materials[idx]?.params || mat3dSceneState.params);
-      mat3dSceneState.sphereMaterial.normalScale.set(bScale, bScale);
+      const surface = resolveMaterialSurface(studioMatState.materials[idx]);
+      mat3dSceneState.sphereMaterial.bumpScale = bScale * surface.height_amount * materialBumpDistanceMeters(studioMatState.materials[idx]?.params || mat3dSceneState.params);
+      mat3dSceneState.sphereMaterial.normalScale.set(bScale * surface.normal_strength, bScale * surface.normal_strength);
       const hudBump = document.getElementById("hudBumpVal");
       if (hudBump) hudBump.textContent = bScale.toFixed(2);
       const sBump = document.getElementById("vpSliderBump");
@@ -6256,10 +6373,6 @@ function applyGlobalParamsToAllMaterials() {
     m.params.roughness = rough;
     m.params.bump = bump;
     m.params.ior = ior;
-    try {
-      window.MaterialSurfaceState.setStrength(m, "height_amount", bump, studioMatState.sharedBump || null);
-      window.MaterialSurfaceState.setStrength(m, "normal_strength", bump, studioMatState.sharedBump || null);
-    } catch (_) {}
     scheduleMaterialDocumentSave(m);
   });
 
@@ -6318,8 +6431,8 @@ function previewMaterialIn3D(idx) {
   const lvlVal = Math.max(0.0, Math.min(1.0, readParam("level", 1.0)));
   const roughVal = Math.max(0.0, Math.min(1.0, readParam("roughness", 0.3)));
   const bumpVal = Math.max(0.0, Math.min(1.0, readParam("bump", 0.3)));
-  const heightAmount = surface.height_amount;
-  const normalStrength = surface.normal_strength;
+  const heightAmount = bumpVal * surface.height_amount;
+  const normalStrength = bumpVal * surface.normal_strength;
   const iorVal = Math.max(0.0, Math.min(3.0, readParam("ior", 1.52)));
   const textureScale = Math.max(1.0, Math.min(3.0, readParam("texture_scale", 1.0)));
   mat3dSceneState.params.textureScale = textureScale;
@@ -6410,7 +6523,7 @@ function previewMaterialIn3D(idx) {
   // Nạp chuyên sâu Map Bump / Normal thực tế nếu có trong thư mục
   const bumpPath = heightAsset?.path || null;
   const texLoader = new THREE.TextureLoader();
-  const configureTexture = (tex) => {
+  const configureTexture = (tex, role) => {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.NoColorSpace || tex.colorSpace;
@@ -6419,14 +6532,13 @@ function previewMaterialIn3D(idx) {
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    const grainScale = Math.max(1, Math.min(3, Number(mat.params.texture_scale) || 1));
-    applyMaterialUvTransform(tex, activeMaterialSurfaceValues(), { textureScale: grainScale });
+    applyMaterialUvForRole(tex, mat, role, "material");
     return tex;
   };
   if (bumpPath) {
     texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(bumpPath)}`, (tex) => {
       if (previewToken !== mat3dSceneState.previewLoadToken) { tex.dispose(); return; }
-      mat3dSceneState.currentBumpMap = configureTexture(tex);
+      mat3dSceneState.currentBumpMap = configureTexture(tex, "height");
       const material = mat3dSceneState.sphereMaterial;
       material.bumpMap = tex;
       material.bumpScale = heightAmount * materialBumpDistanceMeters(mat.params);
@@ -6440,7 +6552,7 @@ function previewMaterialIn3D(idx) {
   if (normalAsset?.path) {
     texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(normalAsset.path)}`, (tex) => {
       if (previewToken !== mat3dSceneState.previewLoadToken) { tex.dispose(); return; }
-      mat3dSceneState.currentNormalMap = configureTexture(tex);
+      mat3dSceneState.currentNormalMap = configureTexture(tex, "normal");
       const material = mat3dSceneState.sphereMaterial;
       material.normalMap = tex;
       material.normalScale.set(normalStrength, normalStrength);
@@ -6457,7 +6569,7 @@ function previewMaterialIn3D(idx) {
   if (noiseAsset?.path) {
     texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(noiseAsset.path)}`, (tex) => {
       if (previewToken !== mat3dSceneState.previewLoadToken) { tex.dispose(); return; }
-      mat3dSceneState.currentNoiseMap = configureTexture(tex);
+      mat3dSceneState.currentNoiseMap = configureTexture(tex, "noise");
       applyNoiseTargetToPreview(mat.params.noise_target || "refraction", mat.params);
     });
   } else {
@@ -6804,8 +6916,9 @@ function handleViewportSliderChange(key, val) {
       if (hudR) hudR.textContent = num.toFixed(2);
     }
     if (key === "bump") {
-      mat3dSceneState.sphereMaterial.bumpScale = num * materialBumpDistanceMeters(mat3dSceneState.params);
-      mat3dSceneState.sphereMaterial.normalScale.set(num, num);
+      const surface = resolveMaterialSurface(studioMatState.materials[activeIdx]);
+      mat3dSceneState.sphereMaterial.bumpScale = num * surface.height_amount * materialBumpDistanceMeters(mat3dSceneState.params);
+      mat3dSceneState.sphereMaterial.normalScale.set(num * surface.normal_strength, num * surface.normal_strength);
       const hudBump = document.getElementById("hudBumpVal");
       if (hudBump) hudBump.textContent = num.toFixed(2);
     }

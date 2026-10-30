@@ -10,6 +10,10 @@ from typing import Any
 SURFACE_SCHEMA_VERSION = 2
 SURFACE_MODES = {"flat", "height", "normal", "combined"}
 MAP_ROLES = ("base_color", "height", "normal", "noise")
+MAP_UV_KEYS = {
+    "repeat_u", "repeat_v", "rotation_degrees", "crop_center_u", "crop_center_v",
+    "crop_size_u", "crop_size_v", "uv_channel",
+}
 COLOR_SPACES = {"srgb", "linear", "non_color"}
 NORMAL_CONVENTIONS = {"unknown", "opengl", "directx"}
 
@@ -48,6 +52,48 @@ def _map_interpretation(role: str, setting: dict) -> tuple[str, str | None]:
     return color_space, convention
 
 
+def _normalize_map_uv(uv: dict, role: str) -> dict:
+    if set(uv) - MAP_UV_KEYS:
+        raise MaterialSurfaceError(f"UV settings for {role} contain unsupported fields.")
+    result = copy.deepcopy(uv)
+    numeric_ranges = {
+        "repeat_u": (0.1, 12.0), "repeat_v": (0.1, 12.0),
+        "rotation_degrees": (-180.0, 180.0),
+        "crop_center_u": (0.0, 1.0), "crop_center_v": (0.0, 1.0),
+        "crop_size_u": (0.05, 1.0), "crop_size_v": (0.05, 1.0),
+    }
+    for key, (minimum, maximum) in numeric_ranges.items():
+        if key in result:
+            result[key] = _number(result[key], f"{role}.{key}", 1.0, minimum, maximum)
+    if "uv_channel" in result:
+        channel = result["uv_channel"]
+        if isinstance(channel, bool) or not isinstance(channel, int) or not 1 <= channel <= 99:
+            raise MaterialSurfaceError(f"UV channel for {role} must be an integer from 1 to 99.")
+    return result
+
+
+def _global_uv(params: dict) -> dict[str, float | int]:
+    defaults = {
+        "tiling_u": (params.get("tiling_u", params.get("tilingU")), 1.0, 0.1, 12.0),
+        "tiling_v": (params.get("tiling_v", params.get("tilingV")), 1.0, 0.1, 12.0),
+        "rotation_degrees": (params.get("rotation"), 0.0, -180.0, 180.0),
+        "crop_center_u": (params.get("uv_crop_center_u", params.get("uvCropCenterU")), 0.5, 0.0, 1.0),
+        "crop_center_v": (params.get("uv_crop_center_v", params.get("uvCropCenterV")), 0.5, 0.0, 1.0),
+        "crop_size_u": (params.get("uv_crop_size_u", params.get("uvCropSizeU")), 1.0, 0.05, 1.0),
+        "crop_size_v": (params.get("uv_crop_size_v", params.get("uvCropSizeV")), 1.0, 0.05, 1.0),
+        "texture_scale": (params.get("texture_scale", params.get("textureScale")), 1.0, 1.0, 3.0),
+    }
+    result = {
+        key: _number(value, key, fallback, minimum, maximum)
+        for key, (value, fallback, minimum, maximum) in defaults.items()
+    }
+    raw_channel = params.get("uv_channel", 1)
+    if isinstance(raw_channel, bool) or not isinstance(raw_channel, int) or not 1 <= raw_channel <= 99:
+        raise MaterialSurfaceError("UV channel must be an integer from 1 to 99.")
+    result["uv_channel"] = raw_channel
+    return result
+
+
 def _available_assets(material: dict, shared_bump: dict | None) -> dict[str, tuple[str | None, dict | None]]:
     bump = material.get("bump") if _has_path(material.get("bump")) else shared_bump
     bump_kind = str((bump or {}).get("map_kind") or "height").lower()
@@ -74,6 +120,7 @@ def resolve_surface(material: dict, shared_bump: dict | None = None) -> dict:
     if not isinstance(material, dict):
         raise MaterialSurfaceError("Material must be an object.")
     params = material.get("params") if isinstance(material.get("params"), dict) else {}
+    global_uv = _global_uv(params)
     assets = _available_assets(material, shared_bump)
     supplied = material.get("surface")
     if supplied is None:
@@ -83,8 +130,8 @@ def resolve_surface(material: dict, shared_bump: dict | None = None) -> dict:
         surface = {
             "schema_version": SURFACE_SCHEMA_VERSION,
             "mode": mode,
-            "normal_strength": _number(params.get("bump"), "normal_strength", 0.35, 0.0, 1.0),
-            "height_amount": _number(params.get("bump"), "height_amount", 0.35, 0.0, 1.0),
+            "normal_strength": 1.0,
+            "height_amount": 1.0,
             "height_distance_mm": _number(params.get("bump_distance_mm"), "height_distance_mm", 0.8, 0.0, 2.0),
             "maps": {
                 "base_color": {"enabled": assets["base_color"][1] is not None, "uv": {}, "color_space": "srgb"},
@@ -113,6 +160,7 @@ def resolve_surface(material: dict, shared_bump: dict | None = None) -> dict:
             uv = setting.get("uv", {})
             if not isinstance(uv, dict):
                 raise MaterialSurfaceError(f"Surface UV settings for {role} are invalid.")
+            uv = _normalize_map_uv(uv, role)
             color_space, normal_convention = _map_interpretation(role, setting)
             normalized_map_settings[role] = {
                 "enabled": enabled,
@@ -152,7 +200,47 @@ def resolve_surface(material: dict, shared_bump: dict | None = None) -> dict:
             "color_space": setting["color_space"],
             "normal_convention": setting.get("normal_convention"),
         }
-    return {**surface, "maps": effective_maps}
+    return {**surface, "maps": effective_maps, "default_uv": global_uv}
+
+
+def resolve_map_uv(surface: dict, role: str, geometry_role: str) -> dict:
+    """Resolve one map's UV transform, applying explicit map overrides only."""
+    if role not in MAP_ROLES:
+        raise MaterialSurfaceError(f"Map role {role} is not supported.")
+    defaults = surface.get("default_uv") or _global_uv({})
+    settings = surface.get("maps", {}).get(role) or {}
+    override = settings.get("uv") or {}
+    geometry = (surface.get("geometry_uv_defaults") or {}).get(geometry_role, {})
+    if not isinstance(geometry, dict):
+        raise MaterialSurfaceError(f"Geometry UV defaults for {geometry_role} are invalid.")
+    repeat_u = _number(override.get("repeat_u", defaults["tiling_u"]), f"{role}.repeat_u", 1.0, 0.1, 12.0)
+    repeat_v = _number(override.get("repeat_v", defaults["tiling_v"]), f"{role}.repeat_v", 1.0, 0.1, 12.0)
+    geometry_repeat_u = _number(geometry.get("repeat_u"), f"{geometry_role}.repeat_u", 1.0, 0.1, 1000.0)
+    geometry_repeat_v = _number(geometry.get("repeat_v"), f"{geometry_role}.repeat_v", 1.0, 0.1, 1000.0)
+    rotation = _number(override.get("rotation_degrees", defaults["rotation_degrees"]), f"{role}.rotation_degrees", 0.0, -180.0, 180.0)
+    rotation += _number(geometry.get("rotation_degrees"), f"{geometry_role}.rotation_degrees", 0.0, -360.0, 360.0)
+    crop_center_u = _number(override.get("crop_center_u", defaults["crop_center_u"]), f"{role}.crop_center_u", 0.5, 0.0, 1.0)
+    crop_center_v = _number(override.get("crop_center_v", defaults["crop_center_v"]), f"{role}.crop_center_v", 0.5, 0.0, 1.0)
+    crop_size_u = _number(override.get("crop_size_u", defaults["crop_size_u"]), f"{role}.crop_size_u", 1.0, 0.05, 1.0)
+    crop_size_v = _number(override.get("crop_size_v", defaults["crop_size_v"]), f"{role}.crop_size_v", 1.0, 0.05, 1.0)
+    if crop_center_u < crop_size_u / 2 or crop_center_u > 1 - crop_size_u / 2:
+        raise MaterialSurfaceError(f"Crop window for {role} lies outside the map U bounds.")
+    if crop_center_v < crop_size_v / 2 or crop_center_v > 1 - crop_size_v / 2:
+        raise MaterialSurfaceError(f"Crop window for {role} lies outside the map V bounds.")
+    channel = override.get("uv_channel", defaults["uv_channel"])
+    if isinstance(channel, bool) or not isinstance(channel, int) or not 1 <= channel <= 99:
+        raise MaterialSurfaceError(f"UV channel for {role} must be an integer from 1 to 99.")
+    texture_scale = defaults["texture_scale"]
+    return {
+        "repeat_u": geometry_repeat_u * repeat_u / texture_scale,
+        "repeat_v": geometry_repeat_v * repeat_v / texture_scale,
+        "rotation_degrees": rotation,
+        "crop_center_u": crop_center_u,
+        "crop_center_v": crop_center_v,
+        "crop_size_u": crop_size_u,
+        "crop_size_v": crop_size_v,
+        "uv_channel": channel,
+    }
 
 
 def serialize_surface(surface: dict) -> dict:

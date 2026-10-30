@@ -51,7 +51,10 @@ def load_image(path, label, warnings):
     if not path:
         return None
     try:
-        image = bpy.data.images.load(path, check_existing=True)
+        # Color interpretation is an image datablock setting in Blender. Load
+        # role-specific copies so the same file can safely serve (for example)
+        # as both sRGB base color and Non-Color height without mutation leaks.
+        image = bpy.data.images.load(path, check_existing=False)
         image.name = label
         return image
     except Exception as exc:
@@ -59,7 +62,7 @@ def load_image(path, label, warnings):
         return None
 
 
-def image_node(nodes, image, name, is_data=False):
+def image_node(nodes, image, name, color_space="non_color", warnings=None):
     if image is None:
         return None
     node = nodes.new("ShaderNodeTexImage")
@@ -68,15 +71,28 @@ def image_node(nodes, image, name, is_data=False):
     node.image = image
     node.interpolation = "Linear"
     node.extension = "REPEAT"
-    if is_data:
-        try:
-            image.colorspace_settings.name = "Non-Color"
-        except Exception:
-            pass
+    colorspace_names = {
+        "srgb": ("sRGB",),
+        "linear": ("Linear Rec.709", "Linear"),
+        "non_color": ("Non-Color",),
+    }
+    candidates = colorspace_names.get(color_space, ())
+    try:
+        available = image.colorspace_settings.bl_rna.properties["name"].enum_items.keys()
+        selected = next((candidate for candidate in candidates if candidate in available), None)
+        if selected is None:
+            if warnings is not None:
+                warnings.append("Color space '%s' is not available for %s; Blender default retained." % (color_space, name))
+        else:
+            image.colorspace_settings.name = selected
+    except Exception as exc:
+        if warnings is not None:
+            warnings.append("Could not set color space for %s: %s" % (name, exc))
     return node
 
 
-def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_u, repeat_v, wall=False, rotation=0.0):
+def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_u, repeat_v, wall=False, rotation=0.0, geometry_role="material", warnings=None):
+    warnings = warnings if warnings is not None else []
     name_suffix = "_Wall" if wall else ""
     material = bpy.data.materials.new((spec["name"] + name_suffix)[:120])
     material.diffuse_color = (0.45, 0.28, 0.16, 1.0)
@@ -108,31 +124,50 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
     links.new(principled.outputs["BSDF"], output.inputs["Surface"])
 
     coordinates = nodes.new("ShaderNodeTexCoord")
-    coordinates.location = (-1000, 200)
-    mapping = nodes.new("ShaderNodeMapping")
-    mapping.location = (-800, 200)
-    crop_center_u = float(spec.get("uv_crop_center_u", 0.5))
-    crop_center_v = float(spec.get("uv_crop_center_v", 0.5))
-    crop_size_u = float(spec.get("uv_crop_size_u", 1.0))
-    crop_size_v = float(spec.get("uv_crop_size_v", 1.0))
-    scale_u = repeat_u * float(spec.get("tiling_u", 1.0)) * crop_size_u / spec["texture_scale"]
-    scale_v = repeat_v * float(spec.get("tiling_v", 1.0)) * crop_size_v / spec["texture_scale"]
-    texture_rotation = rotation + math.radians(float(spec.get("rotation_degrees", 0.0)))
-    mapping.inputs["Scale"].default_value = (scale_u, scale_v, 1.0)
-    mapping.inputs["Rotation"].default_value[2] = texture_rotation
-    cosine = math.cos(texture_rotation)
-    sine = math.sin(texture_rotation)
-    mapping.inputs["Location"].default_value = (
-        crop_center_u - (cosine * scale_u * 0.5 - sine * scale_v * 0.5),
-        crop_center_v - (sine * scale_u * 0.5 + cosine * scale_v * 0.5),
-        0.0,
-    )
-    links.new(coordinates.outputs["UV"], mapping.inputs["Vector"])
+    coordinates.location = (-1080, 200)
+    uv_by_geometry = (spec.get("map_uv") or {}).get(geometry_role, {})
+    warned_channels = set()
 
-    base_node = image_node(nodes, image, "Base Color • sRGB")
+    def mapped_vector(role, y):
+        uv = uv_by_geometry.get(role) or {
+            "repeat_u": repeat_u * float(spec.get("tiling_u", 1.0)) / float(spec.get("texture_scale", 1.0)),
+            "repeat_v": repeat_v * float(spec.get("tiling_v", 1.0)) / float(spec.get("texture_scale", 1.0)),
+            "rotation_degrees": math.degrees(rotation) + float(spec.get("rotation_degrees", 0.0)),
+            "crop_center_u": float(spec.get("uv_crop_center_u", 0.5)),
+            "crop_center_v": float(spec.get("uv_crop_center_v", 0.5)),
+            "crop_size_u": float(spec.get("uv_crop_size_u", 1.0)),
+            "crop_size_v": float(spec.get("uv_crop_size_v", 1.0)),
+            "uv_channel": 1,
+        }
+        channel = int(uv.get("uv_channel", 1))
+        if channel != 1 and channel not in warned_channels:
+            warned_channels.add(channel)
+            warnings.append("UV channel %d requested for %s is not mapped to a named Blender UV layer; active UV channel 1 is used for this preview." % (channel, geometry_role))
+        scale_u = float(uv["repeat_u"]) * float(uv["crop_size_u"])
+        scale_v = float(uv["repeat_v"]) * float(uv["crop_size_v"])
+        angle = math.radians(float(uv["rotation_degrees"]))
+        cosine = math.cos(angle)
+        sine = math.sin(angle)
+        center_u = float(uv["crop_center_u"])
+        center_v = float(uv["crop_center_v"])
+        mapping = nodes.new("ShaderNodeMapping")
+        mapping.label = "%s UV • ch %d" % (role, channel)
+        mapping.location = (-820, y)
+        mapping.inputs["Scale"].default_value = (scale_u, scale_v, 1.0)
+        mapping.inputs["Rotation"].default_value[2] = angle
+        mapping.inputs["Location"].default_value = (
+            center_u - (cosine * scale_u * 0.5 - sine * scale_v * 0.5),
+            center_v - (sine * scale_u * 0.5 + cosine * scale_v * 0.5),
+            0.0,
+        )
+        links.new(coordinates.outputs["UV"], mapping.inputs["Vector"])
+        return mapping.outputs["Vector"]
+
+    colors = spec.get("map_color_space") or {}
+    base_node = image_node(nodes, image, "Base Color • %s" % colors.get("base_color", "srgb"), colors.get("base_color", "srgb"), warnings)
     if base_node:
         base_node.location = (-560, 340)
-        links.new(mapping.outputs["Vector"], base_node.inputs["Vector"])
+        links.new(mapped_vector("base_color", 340), base_node.inputs["Vector"])
         multiply = nodes.new("ShaderNodeMixRGB")
         multiply.blend_type = "MULTIPLY"
         multiply.inputs["Fac"].default_value = 1.0
@@ -143,24 +178,45 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
 
     height_image = bump_image if spec.get("bump_kind") != "normal" else None
     effective_normal_image = normal_image or (bump_image if spec.get("bump_kind") == "normal" else None)
-    bump_node = image_node(nodes, height_image, "Bump / Height • Non-Color", is_data=True)
-    normal_node = image_node(nodes, effective_normal_image, "Normal • Tangent Space / Non-Color", is_data=True)
+    bump_node = image_node(nodes, height_image, "Bump / Height", colors.get("height", "non_color"), warnings)
+    normal_node = image_node(nodes, effective_normal_image, "Normal • Tangent Space", colors.get("normal", "non_color"), warnings)
     bump_normal_output = None
     if normal_node:
         normal_node.location = (-560, -190)
-        links.new(mapping.outputs["Vector"], normal_node.inputs["Vector"])
+        links.new(mapped_vector("normal", -190), normal_node.inputs["Vector"])
         normal = nodes.new("ShaderNodeNormalMap")
         normal.location = (-270, -190)
-        normal.inputs["Strength"].default_value = float(spec.get("normal_strength", spec["bump_amount"]))
-        links.new(normal_node.outputs["Color"], normal.inputs["Color"])
+        normal.inputs["Strength"].default_value = float(spec["bump_amount"]) * float(spec.get("normal_strength", 1.0))
+        normal_color = normal_node.outputs["Color"]
+        if spec.get("normal_convention") == "directx":
+            try:
+                separate = nodes.new("ShaderNodeSeparateColor")
+                separate.mode = "RGB"
+                separate.location = (-360, -260)
+                invert_green = nodes.new("ShaderNodeMath")
+                invert_green.operation = "SUBTRACT"
+                invert_green.inputs[0].default_value = 1.0
+                invert_green.location = (-170, -360)
+                combine = nodes.new("ShaderNodeCombineColor")
+                combine.mode = "RGB"
+                combine.location = (-20, -220)
+                links.new(normal_color, separate.inputs["Color"])
+                links.new(separate.outputs["Green"], invert_green.inputs[1])
+                links.new(separate.outputs["Red"], combine.inputs["Red"])
+                links.new(invert_green.outputs["Value"], combine.inputs["Green"])
+                links.new(separate.outputs["Blue"], combine.inputs["Blue"])
+                normal_color = combine.outputs["Color"]
+            except Exception as exc:
+                warnings.append("Could not flip DirectX normal green channel: %s" % exc)
+        links.new(normal_color, normal.inputs["Color"])
         bump_normal_output = normal.outputs["Normal"]
     if bump_node:
         bump_node.location = (-560, -20)
-        links.new(mapping.outputs["Vector"], bump_node.inputs["Vector"])
+        links.new(mapped_vector("height", -20), bump_node.inputs["Vector"])
         height_scale = nodes.new("ShaderNodeMath")
         height_scale.operation = "MULTIPLY"
         height_scale.location = (-300, -20)
-        height_scale.inputs[1].default_value = float(spec.get("height_amount", spec["bump_amount"]))
+        height_scale.inputs[1].default_value = float(spec["bump_amount"]) * float(spec.get("height_amount", 1.0))
         links.new(bump_node.outputs["Color"], height_scale.inputs[0])
         bump = nodes.new("ShaderNodeBump")
         bump.location = (0, -30)
@@ -173,10 +229,10 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
     elif bump_normal_output:
         links.new(bump_normal_output, principled.inputs["Normal"])
 
-    noise_node = image_node(nodes, noise_image, "Noise Map • Non-Color", is_data=True)
+    noise_node = image_node(nodes, noise_image, "Noise Map", colors.get("noise", "non_color"), warnings)
     if noise_node:
         noise_node.location = (-560, -340)
-        links.new(mapping.outputs["Vector"], noise_node.inputs["Vector"])
+        links.new(mapped_vector("noise", -340), noise_node.inputs["Vector"])
         grayscale = nodes.new("ShaderNodeRGBToBW")
         grayscale.location = (-300, -340)
         links.new(noise_node.outputs["Color"], grayscale.inputs["Color"])
@@ -349,7 +405,7 @@ def import_shader_ball(material, warnings):
         return False
 
 
-def create_product_ring_preview(wood_material, center):
+def create_product_ring_preview(wood_material, center, camera_yaw=0.0):
     """Create the 21006 orb shell with an inset front face and meridian wood grain."""
     radius = 0.48
     opening_radius = 0.205
@@ -428,6 +484,16 @@ def create_product_ring_preview(wood_material, center):
     face.name = "Material Preview Product Ring Face"
     smooth(face)
     face.data.materials.append(face_material)
+    root = bpy.data.objects.new("Material Preview Product Ring Root", None)
+    bpy.context.collection.objects.link(root)
+    root.location = center
+    root.rotation_euler[1] = float(camera_yaw)
+    shell.parent = root
+    shell.location = (0.0, 0.0, 0.0)
+    bezel.parent = root
+    bezel.location = (0.0, 0.0, math.sqrt(radius ** 2 - opening_radius ** 2))
+    face.parent = root
+    face.location = (0.0, 0.0, 0.35)
     return shell, bezel, face
 
 
@@ -456,14 +522,19 @@ def build_scene(spec):
     bpy.context.scene.unit_settings.scale_length = 1.0
     room_repeat_u = float(room_spec.get("room_repeat_u", 5.0))
     room_repeat_v = float(room_spec.get("room_repeat_v", 3.0))
-    ball_material = make_uv_material(spec, base_image, bump_image, normal_image, noise_image, 1.0, 1.0)
+    ball_material = make_uv_material(
+        spec, base_image, bump_image, normal_image, noise_image, 1.0, 1.0,
+        geometry_role="material", warnings=warnings,
+    )
     floor_material = make_uv_material(
         spec, base_image, bump_image, normal_image, noise_image,
         room_repeat_u, room_repeat_v, rotation=math.pi / 2,
+        geometry_role="room_floor", warnings=warnings,
     )
     wall_material = make_uv_material(
         spec, base_image, bump_image, normal_image, noise_image,
         room_repeat_u, room_repeat_v, wall=True,
+        geometry_role="room_wall", warnings=warnings,
     )
 
     preview_model = spec.get("preview_model", "sphere")
@@ -472,7 +543,10 @@ def build_scene(spec):
     if preview_model == "product_ring":
         sphere_position = sphere_spec.get("position", (0.0, studio_floor_y + 0.48, 0.0))
         center = tuple(float(value) for value in sphere_position) if len(sphere_position) == 3 else (0.0, studio_floor_y + 0.48, 0.0)
-        create_product_ring_preview(ball_material, center)
+        default_camera = scene_spec.get("camera") or {}
+        camera_position = (spec.get("camera") or {}).get("position", default_camera.get("position", (0.0, 1.25, 2.15)))
+        camera_yaw = math.atan2(float(camera_position[0]) - center[0], float(camera_position[2]) - center[2])
+        create_product_ring_preview(ball_material, center, camera_yaw)
     if preview_model in ("sphere", "shader_ball") and not imported_shader_ball:
         sphere_position = sphere_spec.get("position", (0.0, studio_floor_y + 0.48, 0.0))
         sphere_y = float(sphere_position[1]) if len(sphere_position) == 3 else studio_floor_y + 0.48
@@ -569,7 +643,13 @@ def build_scene(spec):
         key_power, fill_power, rim_power = 1100, 450, 700
     background = world.node_tree.nodes["Background"]
     if scene_spec:
-        world_color = tuple(lights_spec.get("world_color", world_color)) + (1.0,)
+        requested_world_color = tuple(lights_spec.get("world_color", world_color))
+        if len(requested_world_color) == 3:
+            world_color = requested_world_color + (1.0,)
+        elif len(requested_world_color) == 4:
+            world_color = requested_world_color
+        else:
+            warnings.append("World color must contain RGB or RGBA; the environment preset color was retained.")
         world_strength = float(lights_spec.get("world_strength", world_strength))
         key_color = tuple(lights_spec.get("key_color", key_color))
         fill_color = tuple(lights_spec.get("fill_color", fill_color))

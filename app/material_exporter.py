@@ -8,6 +8,7 @@ import hashlib
 import zipfile
 import logging
 import copy
+import math
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from PIL import Image
@@ -16,6 +17,7 @@ from app.config import BASE_DIR
 from app.material_source import make_source_info
 from app.material_baking import bake_material_maps
 from app.material_conversion import convert_material
+from app.material_surface import resolve_map_uv, resolve_surface
 
 # Keep Pillow's decompression-bomb and truncated-image safeguards enabled process-wide.
 
@@ -464,305 +466,292 @@ def _material_number(params: Dict[str, Any], key: str, default: float, minimum: 
     return max(minimum, min(maximum, value))
 
 
+def _corona_uv_setup(map_variable: str, role: str, uv: Dict[str, Any]) -> str:
+    repeat_u = float(uv["repeat_u"]) * float(uv["crop_size_u"])
+    repeat_v = float(uv["repeat_v"]) * float(uv["crop_size_v"])
+    angle = float(uv["rotation_degrees"])
+    cosine = math.cos(math.radians(angle))
+    sine = math.sin(math.radians(angle))
+    offset_u = float(uv["crop_center_u"]) - (cosine * repeat_u * 0.5 - sine * repeat_v * 0.5)
+    offset_v = float(uv["crop_center_v"]) - (sine * repeat_u * 0.5 + cosine * repeat_v * 0.5)
+    return f"""
+                try (
+                    {map_variable}.coords.mapChannel = {int(uv['uv_channel'])}
+                    {map_variable}.coords.U_Tiling = {repeat_u:.6f}
+                    {map_variable}.coords.V_Tiling = {repeat_v:.6f}
+                    {map_variable}.coords.W_Angle = {angle:.6f}
+                    {map_variable}.coords.U_Offset = {offset_u:.6f}
+                    {map_variable}.coords.V_Offset = {offset_v:.6f}
+                    if (abs({map_variable}.coords.U_Tiling - {repeat_u:.6f}) > 0.00001) or
+                       (abs({map_variable}.coords.V_Tiling - {repeat_v:.6f}) > 0.00001) or
+                       (abs({map_variable}.coords.W_Angle - {angle:.6f}) > 0.00001) or
+                       (abs({map_variable}.coords.U_Offset - {offset_u:.6f}) > 0.00001) or
+                       (abs({map_variable}.coords.V_Offset - {offset_v:.6f}) > 0.00001) or
+                       ({map_variable}.coords.mapChannel != {int(uv['uv_channel'])}) do
+                        format "[!] UV readback mismatch for {role} map on material {map_variable}.\\n"
+                ) catch (format "[!] UV transform for {role} map could not be applied/read back: %\\n" (getCurrentException()))
+    """
+
+
+def _corona_preflight_helpers() -> str:
+    return r"""
+    fn ai4kSetVerifiedProperty target propertyName value context =
+    (
+        if not (isProperty target propertyName) then
+        (
+            format "[!] Unsupported property % on %; value was not applied.\n" propertyName context
+            false
+        )
+        else
+        (
+            local setSucceeded = try (setProperty target propertyName value; true) catch (false)
+            local readValue = try (getProperty target propertyName) catch (undefined)
+            if (not setSucceeded) or (readValue == undefined) or (readValue != value) then
+            (
+                format "[!] Property readback failed for %.% (requested %, got %).\n" context propertyName value readValue
+                false
+            )
+            else true
+        )
+    )
+    fn ai4kSetFirstVerifiedProperty target candidates value context =
+    (
+        for propertyName in candidates do
+        (
+            if isProperty target propertyName then
+                if ai4kSetVerifiedProperty target propertyName value context do return true
+        )
+        format "[!] No writable property matched % on %; requested value % was not applied.\n" candidates context value
+        false
+    )
+    fn ai4kSetBitmapInputGamma target imagePath gammaValue context =
+    (
+        if isProperty target #bitmap then
+        (
+            local sourceBitmap = try (openBitmap imagePath gamma:gammaValue) catch (undefined)
+            if sourceBitmap == undefined then
+            (
+                format "[!] Could not load bitmap with gamma % for % (%).\n" gammaValue context imagePath
+                false
+            )
+            else
+            (
+                local assigned = try (target.bitmap = sourceBitmap; true) catch (false)
+                local actualGamma = try (target.bitmap.inputGammaValue) catch (try (target.bitmap.gamma) catch (undefined))
+                if (not assigned) or (actualGamma == undefined) or (abs(actualGamma - gammaValue) > 0.0001) then
+                (
+                    format "[!] Bitmap gamma verification failed for % (requested %, got %).\n" context gammaValue actualGamma
+                    false
+                )
+                else true
+            )
+        )
+        else ai4kSetFirstVerifiedProperty target #(#inputGamma, #gamma, #gammaOverride) gammaValue context
+    )
+    """
+
+
 def generate_corona_master_maxscript(materials_data: List[Dict[str, Any]], relative_tex_dir: str = "textures") -> str:
-    """Build Corona Physical or Legacy materials with per-material UV scale and map wiring."""
-    mat_code_blocks = []
-    node_draw_blocks = []
+    """Build Corona materials with explicit map modes and independent UV transforms."""
     relative_tex_dir = _maxscript_literal(relative_tex_dir.replace("/", "\\"))
+    mat_blocks = []
 
     for idx, mat in enumerate(materials_data):
-        m_name = sanitize_material_name(mat.get("custom_name") or f"{mat.get('id', 'Material')}-render-3dsmax")
+        name = sanitize_material_name(mat.get("custom_name") or f"{mat.get('id', 'Material')}-render-3dsmax")
+        name_lit = _maxscript_literal(name)
         params = mat.get("params") if isinstance(mat.get("params"), dict) else {}
+        export_material = copy.deepcopy(mat)
+        # The library exporter resolves textures beside the generated .mat file,
+        # so records that only carry a filename still have a valid export asset.
+        for role in ("base_color", "bump", "normal", "noise"):
+            asset = export_material.get(role)
+            if isinstance(asset, dict) and not asset.get("path") and asset.get("name"):
+                asset["path"] = str(asset["name"])
+        surface = resolve_surface(export_material)
+        maps = surface["maps"]
+        assets = {role: maps[role]["asset"] or {} for role in maps}
+        uv = {role: resolve_map_uv(surface, role, "material") for role in maps}
         model = "legacy" if params.get("corona_model") == "legacy" else "physical"
         level = _material_number(params, "level", 1.0, 0.0, 1.0)
         roughness = _material_number(params, "roughness", 0.30, 0.0, 1.0)
-        bump_val = _material_number(params, "bump", 0.35, 0.0, 1.0)
+        bump_amount = _material_number(params, "bump", 0.35, 0.0, 1.0)
+        normal_strength = surface["normal_strength"]
+        height_amount = surface["height_amount"]
         ior = _material_number(params, "ior", 1.52, 0.0, 3.0)
-        texture_scale = _material_number(params, "texture_scale", 1.0, 1.0, 3.0)
-        map_repeat = 1.0 / texture_scale
+        refract = _material_number(params, "refract_amount", 0.0, 0.0, 1.0)
+        opacity = _material_number(params, "opacity", 1.0, 0.0, 1.0)
         noise_target = str(params.get("noise_target", "refraction"))
         if noise_target not in {"refraction", "roughness", "ior", "displacement", "opacity", "none"}:
             noise_target = "refraction"
 
-        metalness = _material_number(params, "metalness", 0.0, 0.0, 1.0)
-        thin_shell = "true" if params.get("thin_shell") else "false"
-        anisotropy = _material_number(params, "anisotropy", 0.0, 0.0, 1.0)
-        aniso_rot = _material_number(params, "aniso_rot", 0.0, 0.0, 360.0)
-        translucency = _material_number(params, "translucency", 0.0, 0.0, 1.0)
-        refract_amount = _material_number(params, "refract_amount", 0.0, 0.0, 1.0)
-        caustics = "true" if params.get("caustics") else "false"
-        dispersion = _material_number(params, "dispersion", 40.0, 10.0, 100.0)
-        clearcoat = _material_number(params, "clearcoat", 0.0, 0.0, 1.0)
-        clearcoat_rough = _material_number(params, "clearcoat_rough", 0.2, 0.0, 1.0)
-        clearcoat_ior = _material_number(params, "clearcoat_ior", 1.52, 1.0, 3.0)
-        opacity_val = _material_number(params, "opacity", 1.0, 0.0, 1.0)
+        if model == "physical":
+            material_init = f"""
+            local m_{idx} = CoronaPhysicalMtl name:\"{name_lit}\"
+            m_{idx}.baseColor = color 255 255 255
+            try ( m_{idx}.baseLevel = {level:.5f} ) catch ()
+            try ( m_{idx}.baseRoughness = {roughness:.5f} ) catch ()
+            try ( m_{idx}.baseIor = {ior:.5f}; m_{idx}.iorMode = 0 ) catch ()
+            try ( m_{idx}.metalness = {_material_number(params, 'metalness', 0, 0, 1):.5f} ) catch ()
+            try ( m_{idx}.thinShell = {'true' if params.get('thin_shell') else 'false'} ) catch ()
+            try ( m_{idx}.baseAnisotropy = {_material_number(params, 'anisotropy', 0, 0, 1):.5f} ) catch ()
+            try ( m_{idx}.baseAnisotropyRotation = {_material_number(params, 'aniso_rot', 0, 0, 360):.5f} ) catch ()
+            try ( m_{idx}.translucencyFraction = {_material_number(params, 'translucency', 0, 0, 1):.5f} ) catch ()
+            try ( m_{idx}.refractionAmount = {refract:.5f} ) catch ()
+            try ( m_{idx}.refractionCaustics = {'true' if params.get('caustics') else 'false'} ) catch ()
+            try ( m_{idx}.refractionDispersion = {_material_number(params, 'dispersion', 40, 10, 100):.5f} ) catch ()
+            try ( m_{idx}.clearcoatAmount = {_material_number(params, 'clearcoat', 0, 0, 1):.5f} ) catch ()
+            try ( m_{idx}.clearcoatRoughness = {_material_number(params, 'clearcoat_rough', 0.2, 0, 1):.5f} ) catch ()
+            try ( m_{idx}.clearcoatIor = {_material_number(params, 'clearcoat_ior', 1.52, 1, 3):.5f} ) catch ()
+            try ( m_{idx}.opacityLevel = {opacity:.5f} ) catch ()
+            """
+            base_attach = f"m_{idx}.baseTexmap = bmapBase_{idx}; m_{idx}.baseMapAmount = 100.0; m_{idx}.baseTexmapOn = true"
+            bump_attach = f"m_{idx}.baseBumpTexmap = bumpNode_{idx}; m_{idx}.baseBumpMapAmount = {bump_amount:.5f}; m_{idx}.baseBumpTexmapOn = true"
+        else:
+            material_init = f"""
+            local m_{idx} = CoronaLegacyMtl name:\"{name_lit}\"
+            m_{idx}.colorDiffuse = color 255 255 255
+            try ( m_{idx}.levelDiffuse = {level:.5f} ) catch ()
+            try ( m_{idx}.reflectGlossiness = {1.0 - roughness:.5f} ) catch ()
+            try ( m_{idx}.fresnelIor = {ior:.5f}; m_{idx}.ior = {ior:.5f} ) catch ()
+            try ( m_{idx}.levelRefract = {refract:.5f}; m_{idx}.levelOpacity = {opacity:.5f} ) catch ()
+            """
+            base_attach = f"m_{idx}.texmapDiffuse = bmapBase_{idx}; m_{idx}.mapamountDiffuse = 100.0; m_{idx}.texmapOnDiffuse = true"
+            bump_attach = f"m_{idx}.texmapBump = bumpNode_{idx}; m_{idx}.mapamountBump = {bump_amount:.5f}; m_{idx}.texmapOnBump = true"
 
-        base_tex = _maxscript_literal((mat.get("base_color") or {}).get("name", ""))
-        bump_tex = _maxscript_literal((mat.get("bump") or {}).get("name", ""))
-        normal_tex = _maxscript_literal((mat.get("normal") or {}).get("name", ""))
-        noise_tex = _maxscript_literal((mat.get("noise") or {}).get("name", ""))
-        bump_kind = "normal" if (mat.get("bump") or {}).get("map_kind") == "normal" else "height"
-        noise_kind = "normal" if (mat.get("noise") or {}).get("map_kind") == "normal" else "scalar"
-        bump_node_setup = f"""
-                bumpNode_{idx} = bmapBump_{idx}
-                if ("{bump_kind}" == "normal") do (
-                    try (
-                        local coronaNormal_{idx} = CoronaNormal()
-                        coronaNormal_{idx}.normalMap = bmapBump_{idx}
-                        try ( coronaNormal_{idx}.normalMap.gamma = 1.0 ) catch ()
-                        bumpNode_{idx} = coronaNormal_{idx}
-                    ) catch (format "[!] Không tạo được CoronaNormal cho {m_name}; dùng bitmap bump trực tiếp.\\n")
-                )
-        """
-        scalar_noise_targets = {"refraction", "roughness", "ior", "displacement", "opacity"}
-        noise_map_var = f"bmapNoise_{idx}"
-        noise_map_setup = ""
-        if noise_kind == "normal" and noise_target in scalar_noise_targets:
-            noise_map_var = f"scalarNoise_{idx}"
-            invert_source = (
-                f"try ( bmapNoise_{idx}.output.invert = true ) catch () -- roughness = 1 - glossiness"
-                if model == "legacy" and noise_target == "roughness" else ""
+        def map_block(role: str, variable: str, label: str, attach: str, is_base: bool = False) -> str:
+            if not maps[role]["enabled"]:
+                return ""
+            filename_source = assets[role].get("name") or assets[role].get("path") or ""
+            filename = _maxscript_literal(str(filename_source).replace("\\", "/").split("/")[-1])
+            file_var = f"texFile_{role}_{idx}"
+            ctor = "CoronaBitmap()" if is_base else "Bitmaptexture()"
+            gamma = ""
+            if maps[role]["color_space"] != "srgb" or role in {"height", "normal", "noise"}:
+                gamma_value = 2.2 if maps[role]["color_space"] == "srgb" else 1.0
+                gamma = f"ai4kSetBitmapInputGamma {variable} {file_var} {gamma_value:.1f} \"{name_lit} {role} gamma\""
+            return f"""
+            local {file_var} = scriptDir + \"{relative_tex_dir}\\\\{filename}\"
+            if doesFileExist {file_var} do (
+                local {variable} = {ctor}
+                {variable}.filename = {file_var}
+                {variable}.name = \"{name_lit}_{label}\"
+                {_corona_uv_setup(variable, role, uv[role])}
+                {gamma}
+                {attach}
             )
-            noise_map_setup = f"""
-                {invert_source}
+            """
+
+        base_block = map_block("base_color", f"bmapBase_{idx}", "BaseColor", base_attach, True)
+        height_attach = f"bumpNode_{idx} = bmapBump_{idx}"
+        height_block = map_block("height", f"bmapBump_{idx}", "Height", height_attach)
+        normal_convention = maps["normal"].get("normal_convention") or "unknown"
+        if normal_convention == "directx":
+            flip_green = f"ai4kSetFirstVerifiedProperty coronaNormal_{idx} #(#flipGreen, #flipgreen, #flip_green) true \"{name_lit} normal convention\""
+        elif normal_convention == "opengl":
+            flip_green = f"ai4kSetFirstVerifiedProperty coronaNormal_{idx} #(#flipGreen, #flipgreen, #flip_green) false \"{name_lit} normal convention\""
+        else:
+            flip_green = f"format \"[i] Normal convention unknown for {name_lit}; Corona default retained.\\n\""
+        if maps["normal"]["enabled"]:
+            normal_attach = f"""
+                local coronaNormal_{idx} = CoronaNormal()
+                coronaNormal_{idx}.normalMap = bmapNormal_{idx}
+                ai4kSetFirstVerifiedProperty coronaNormal_{idx} #(#strengthMult, #strength, #normalStrength, #normal_strength) {normal_strength:.6f} \"{name_lit} normal strength\"
+                ai4kSetFirstVerifiedProperty coronaNormal_{idx} #(#addGammaToInput, #addGamma, #add_gamma) false \"{name_lit} normal input gamma\"
+                {flip_green}
+                if bmapBump_{idx} != undefined do (
+                    coronaNormal_{idx}.additionalBump = bmapBump_{idx}
+                    ai4kSetFirstVerifiedProperty coronaNormal_{idx} #(#additionalBumpAmount, #additionalBumpStrength, #bumpAmount, #bumpStrength) {height_amount:.6f} \"{name_lit} additional bump strength\"
+                )
+                bumpNode_{idx} = coronaNormal_{idx}
+            """
+        else:
+            normal_attach = ""
+        normal_block = map_block("normal", f"bmapNormal_{idx}", "Normal", normal_attach)
+
+        noise_kind = str(assets["noise"].get("map_kind") or "scalar").lower()
+        noise_map = f"bmapNoise_{idx}"
+        noise_setup = ""
+        if noise_kind == "normal" and noise_target in {"refraction", "roughness", "ior", "displacement", "opacity"}:
+            noise_map = f"scalarNoise_{idx}"
+            noise_setup = f"""
                 local scalarNoise_{idx} = bmapNoise_{idx}
                 try (
                     local monoNoise_{idx} = CoronaColorCorrect()
                     monoNoise_{idx}.inputTexmap = bmapNoise_{idx}
                     monoNoise_{idx}.saturation = -1.0
                     scalarNoise_{idx} = monoNoise_{idx}
-                    format "[i] Map Noise RGB của {m_name} đã chuyển thành luminance cho cổng scalar.\\n"
-                ) catch (format "[!] Không chuyển được Map Noise {m_name} thành luminance; nối bitmap gốc.\\n")
+                ) catch (format \"[!] Noise luminance conversion failed for {name_lit}.\\n\")
             """
-
         if model == "physical":
-            material_init = f"""
-            local m_{idx} = CoronaPhysicalMtl name:\"{m_name}\"
-            m_{idx}.baseColor = color 255 255 255
-            try ( m_{idx}.baseLevel = {level:.5f} ) catch (format \"[!] Không gán được Base Level cho {m_name}: %\\n\" (getCurrentException()))
-            try ( m_{idx}.baseRoughness = {roughness:.5f} ) catch (format \"[!] Không gán được Base Roughness cho {m_name}: %\\n\" (getCurrentException()))
-            try ( m_{idx}.baseIor = {ior:.5f} ) catch (format \"[!] Không gán được Base IOR cho {m_name}: %\\n\" (getCurrentException()))
-            try ( m_{idx}.iorMode = 0 ) catch () -- IOR workflow; no Disney Specular conversion
-            try ( m_{idx}.metalness = {metalness:.5f} ) catch ()
-            try ( m_{idx}.thinShell = {thin_shell} ) catch ()
-            try ( m_{idx}.baseAnisotropy = {anisotropy:.5f} ) catch ()
-            try ( m_{idx}.baseAnisotropyRotation = {aniso_rot:.5f} ) catch ()
-            try ( m_{idx}.translucencyFraction = {translucency:.5f} ) catch ()
-            try ( m_{idx}.refractionAmount = {refract_amount:.5f} ) catch ()
-            try ( m_{idx}.refractionCaustics = {caustics} ) catch ()
-            try ( m_{idx}.refractionDispersion = {dispersion:.5f} ) catch ()
-            try ( m_{idx}.clearcoatAmount = {clearcoat:.5f} ) catch ()
-            try ( m_{idx}.clearcoatRoughness = {clearcoat_rough:.5f} ) catch ()
-            try ( m_{idx}.clearcoatIor = {clearcoat_ior:.5f} ) catch ()
-            try ( m_{idx}.opacityLevel = {opacity_val:.5f} ) catch ()
-            """
-            base_attach = f"""
-                m_{idx}.baseTexmap = bmapBase_{idx}
-                m_{idx}.baseMapAmount = 100.0
-                m_{idx}.baseTexmapOn = true
-            """
-            bump_attach = f"""
-                m_{idx}.baseBumpTexmap = bumpNode_{idx}
-                m_{idx}.baseBumpMapAmount = {bump_val:.5f}
-                m_{idx}.baseBumpTexmapOn = true
-            """
-        else:
-            material_init = f"""
-            local m_{idx} = CoronaLegacyMtl name:\"{m_name}\"
-            m_{idx}.colorDiffuse = color 255 255 255
-            try ( m_{idx}.levelDiffuse = {level:.5f} ) catch (format \"[!] Không gán được Diffuse Level cho {m_name}: %\\n\" (getCurrentException()))
-            try ( m_{idx}.reflectGlossiness = {1.0 - roughness:.5f} ) catch (format \"[!] Không gán được Reflect Glossiness cho {m_name}: %\\n\" (getCurrentException()))
-            try ( m_{idx}.fresnelIor = {ior:.5f} ) catch (format \"[!] Không gán được Fresnel IOR cho {m_name}: %\\n\" (getCurrentException()))
-            try ( m_{idx}.ior = {ior:.5f} ) catch ()
-            try ( m_{idx}.levelRefract = {refract_amount:.5f} ) catch ()
-            try ( m_{idx}.levelOpacity = {opacity_val:.5f} ) catch ()
-            """
-            base_attach = f"""
-                m_{idx}.texmapDiffuse = bmapBase_{idx}
-                m_{idx}.mapamountDiffuse = 100.0
-                m_{idx}.texmapOnDiffuse = true
-            """
-            bump_attach = f"""
-                m_{idx}.texmapBump = bumpNode_{idx}
-                m_{idx}.mapamountBump = {bump_val:.5f}
-                m_{idx}.texmapOnBump = true
-            """
-
-        if noise_target == "none":
-            noise_attach = "format \"[i] Noise map chưa nối vào cổng nào.\\n\""
-        elif model == "physical":
-            physical_slots = {
+            slots = {
                 "refraction": ("refractionAmountTexmap", "refractionAmountTexmapOn"),
                 "roughness": ("baseRoughnessTexmap", "baseRoughnessTexmapOn"),
                 "ior": ("baseIorTexmap", "baseIorTexmapOn"),
                 "displacement": ("displacementTexmap", "displacementTexmapOn"),
                 "opacity": ("opacityTexmap", "opacityTexmapOn"),
             }
-            slot, enabled = physical_slots[noise_target]
-            noise_attach = f"""
-                try ( m_{idx}.{slot} = {noise_map_var}; m_{idx}.{enabled} = true )
-                catch (format \"[!] Corona Physical không hỗ trợ cổng {noise_target} ở phiên bản hiện tại: %\\n\" (getCurrentException()))
-            """
+            slot, enabled = slots.get(noise_target, ("", ""))
+            noise_attach = f"try ( m_{idx}.{slot} = {noise_map}; m_{idx}.{enabled} = true ) catch (format \"[!] Noise target {noise_target} unsupported: %\\n\" (getCurrentException()))" if slot else ""
         elif noise_target == "roughness":
-            invert_code = ""
-            if noise_kind == "scalar":
-                invert_code = f"try ( bmapNoise_{idx}.output.invert = true ) catch () -- roughness = 1 - glossiness"
-            else:
-                invert_code = ""
-            noise_attach = f"""
-                {invert_code}
-                try (
-                    m_{idx}.texmapReflectGlossiness = {noise_map_var}
-                    m_{idx}.mapamountReflectGlossiness = 100.0
-                    m_{idx}.texmapOnReflectGlossiness = true
-                ) catch (format \"[!] Không nối được Legacy Glossiness map cho {m_name}: %\\n\" (getCurrentException()))
-            """
+            invert = f"try ( bmapNoise_{idx}.output.invert = true ) catch ()" if noise_kind == "scalar" else ""
+            noise_attach = f"{invert}; try ( m_{idx}.texmapReflectGlossiness = {noise_map}; m_{idx}.mapamountReflectGlossiness = 100.0; m_{idx}.texmapOnReflectGlossiness = true ) catch ()"
         elif noise_target == "refraction":
             noise_attach = f"""
-                local refractionLevelConnected_{idx} = false
-                if isProperty m_{idx} #texmapRefractLevel do try (
-                    m_{idx}.texmapRefractLevel = {noise_map_var}
-                    m_{idx}.mapamountRefractLevel = 100.0
-                    m_{idx}.texmapOnRefractLevel = true
-                    refractionLevelConnected_{idx} = true
-                ) catch ()
-                if (not refractionLevelConnected_{idx}) and isProperty m_{idx} #refractionLevelTexmap do try (
-                    m_{idx}.refractionLevelTexmap = {noise_map_var}
-                    m_{idx}.refractionLevelMapAmount = 100.0
-                    m_{idx}.refractionLevelTexmapOn = true
-                    refractionLevelConnected_{idx} = true
-                ) catch ()
-                if not refractionLevelConnected_{idx} do format \"[!] Không tìm thấy cổng Refraction Level map tương thích trên Corona Legacy của {m_name}.\\n\"
+                local noiseConnected_{idx} = false
+                if isProperty m_{idx} #texmapRefractLevel do try ( m_{idx}.texmapRefractLevel = {noise_map}; m_{idx}.mapamountRefractLevel = 100.0; m_{idx}.texmapOnRefractLevel = true; noiseConnected_{idx} = true ) catch ()
+                if (not noiseConnected_{idx}) and isProperty m_{idx} #refractionLevelTexmap do try ( m_{idx}.refractionLevelTexmap = {noise_map}; m_{idx}.refractionLevelMapAmount = 100.0; m_{idx}.refractionLevelTexmapOn = true; noiseConnected_{idx} = true ) catch ()
+                if not noiseConnected_{idx} do format \"[!] No Legacy refraction-level map slot on {name_lit}.\\n\"
             """
         elif noise_target == "ior":
-            noise_attach = f"""
-                try (
-                    m_{idx}.texmapFresnelIor = {noise_map_var}
-                    m_{idx}.texmapOnFresnelIor = true
-                ) catch (format \"[!] Không nối được Legacy Fresnel IOR map cho {m_name}: %\\n\" (getCurrentException()))
-            """
+            noise_attach = f"try ( m_{idx}.texmapFresnelIor = {noise_map}; m_{idx}.texmapOnFresnelIor = true ) catch ()"
         elif noise_target == "opacity":
-            noise_attach = f"""
-                try ( m_{idx}.texmapOpacity = {noise_map_var}; m_{idx}.texmapOnOpacity = true )
-                catch (format \"[!] Không nối được Legacy Opacity map cho {m_name}: %\\n\" (getCurrentException()))
-            """
+            noise_attach = f"try ( m_{idx}.texmapOpacity = {noise_map}; m_{idx}.texmapOnOpacity = true ) catch ()"
         else:
-            noise_attach = f"format \"[!] Corona Legacy không có displacement slot trong material; map {m_name} cần gắn qua CoronaDisplacementMod.\\n\""
+            noise_attach = f"format \"[i] Noise target {noise_target} not connected for {name_lit}.\\n\""
+        noise_block = map_block("noise", f"bmapNoise_{idx}", "Noise", noise_setup + noise_attach)
 
-        block = f"""
-        -- --- [Vật liệu {idx+1}/{len(materials_data)}]: {m_name} ({model}) ---
+        mat_blocks.append(f"""
+        -- Material {idx + 1}/{len(materials_data)}: {name_lit} ({model})
         try (
             {material_init}
-
-            local texBaseFile_{idx} = scriptDir + \"{relative_tex_dir}\\\\{base_tex}\"
-            if (doesFileExist texBaseFile_{idx}) do (
-                local bmapBase_{idx} = undefined
-                try ( bmapBase_{idx} = CoronaBitmap(); bmapBase_{idx}.filename = texBaseFile_{idx} )
-                catch ( bmapBase_{idx} = Bitmaptexture fileName:texBaseFile_{idx} )
-                bmapBase_{idx}.name = \"{m_name}_BaseColor\"
-                try ( bmapBase_{idx}.coords.U_Tiling = {map_repeat:.6f}; bmapBase_{idx}.coords.V_Tiling = {map_repeat:.6f} ) catch ()
-                {base_attach}
-            )
-
-            local texBumpFile_{idx} = scriptDir + \"{relative_tex_dir}\\\\{bump_tex}\"
             local bmapBump_{idx} = undefined
             local bumpNode_{idx} = undefined
-            if (doesFileExist texBumpFile_{idx}) do (
-                bmapBump_{idx} = Bitmaptexture fileName:texBumpFile_{idx}
-                bmapBump_{idx}.name = \"{m_name}_Bump\"
-                try ( bmapBump_{idx}.coords.U_Tiling = {map_repeat:.6f}; bmapBump_{idx}.coords.V_Tiling = {map_repeat:.6f} ) catch ()
-                {bump_node_setup}
-            )
-
-            local texNormalFile_{idx} = scriptDir + \"{relative_tex_dir}\\\\{normal_tex}\"
-            if (doesFileExist texNormalFile_{idx}) do (
-                local bmapNormal_{idx} = Bitmaptexture fileName:texNormalFile_{idx}
-                bmapNormal_{idx}.name = \"{m_name}_Normal\"
-                try ( bmapNormal_{idx}.coords.U_Tiling = {map_repeat:.6f}; bmapNormal_{idx}.coords.V_Tiling = {map_repeat:.6f} ) catch ()
-                try (
-                    local coronaNormal_{idx} = CoronaNormal()
-                    coronaNormal_{idx}.normalMap = bmapNormal_{idx}
-                    try ( coronaNormal_{idx}.normalMap.gamma = 1.0 ) catch ()
-                    if bmapBump_{idx} != undefined do try ( coronaNormal_{idx}.additionalBump = bmapBump_{idx} ) catch ()
-                    bumpNode_{idx} = coronaNormal_{idx}
-                ) catch (format \"[!] Không tạo được CoronaNormal cho {m_name}; giữ bump map hiện có.\\n\")
-            )
-            if bumpNode_{idx} != undefined do (
-                {bump_attach}
-            )
-            local texNoiseFile_{idx} = scriptDir + \"{relative_tex_dir}\\\\{noise_tex}\"
-            if (doesFileExist texNoiseFile_{idx}) do (
-                local bmapNoise_{idx} = Bitmaptexture fileName:texNoiseFile_{idx}
-                bmapNoise_{idx}.name = \"{m_name}_Noise\"
-                try ( bmapNoise_{idx}.coords.U_Tiling = {map_repeat:.6f}; bmapNoise_{idx}.coords.V_Tiling = {map_repeat:.6f} ) catch ()
-                {noise_map_setup}
-                {noise_attach}
-            )
-
+            {base_block}
+            {height_block}
+            {normal_block}
+            if bumpNode_{idx} != undefined do ({bump_attach})
+            {noise_block}
             append matLib m_{idx}
             append createdMats m_{idx}
-        ) catch (
-            format \"[!] Lỗi khởi tạo {m_name} ({model}): %\\n\" (getCurrentException())
-        )
-        """
-        mat_code_blocks.append(block)
-    node_draw_blocks.append("""
-        for i = 1 to createdMats.count do (
-            try (
-                local column = mod (i - 1) 6
-                local row = floor ((i - 1) / 6.0)
-                smeView.CreateNode createdMats[i] [column * 420, row * 380]
-            ) catch ()
-        )
-    """)
+        ) catch (format \"[!] Material creation failed for {name_lit}: %\\n\" (getCurrentException()))
+        """)
 
-    all_mat_code = "\n".join(mat_code_blocks)
-    all_nodes_code = "\n".join(node_draw_blocks)
-    physical_count = sum(1 for mat in materials_data if (mat.get("params") or {}).get("corona_model") != "legacy")
+    physical_count = sum(1 for item in materials_data if (item.get("params") or {}).get("corona_model") != "legacy")
     legacy_count = len(materials_data) - physical_count
-
-    return f"""-- ============================================================================== 
--- CORONA MATERIAL LIBRARY: Physical {physical_count} • Legacy {legacy_count}
--- Generated by AI 4K Studio — 3D Material Studio
--- Texture scale: 2x means grain is twice as large (UV repeat is divided by scale).
--- ============================================================================== 
+    code = "\n".join(mat_blocks)
+    return f"""-- Corona material library generated by AI 4K Studio
 (
     clearListener()
-    format \">>> Tạo thư viện Corona: Physical {physical_count}, Legacy {legacy_count}...\\n\"
-
     local scriptFile = getSourceFileName()
     local scriptDir = if scriptFile != undefined and scriptFile != \"\" then (getFilenamePath scriptFile) else maxFilePath
     if scriptDir == \"\" do scriptDir = (sysInfo.tempdir + \"\\\\\")
-
+    {_corona_preflight_helpers()}
     if ((CoronaPhysicalMtl == undefined) and (CoronaLegacyMtl == undefined)) then (
-        messageBox \"Chưa cài Corona Physical hoặc Corona Legacy Material.\" title:\"Corona Exporter\" beep:true
+        messageBox \"Corona materials are unavailable.\" title:\"Corona Exporter\" beep:true
     ) else (
         local matLib = materialLibrary()
         local createdMats = #()
-
-        {all_mat_code}
-
+        {code}
         local matLibFile = scriptDir + \"Thu_Vien_Corona_AI4K.mat\"
-        try (
-            saveTempMaterialLibrary matLib matLibFile
-            format \">>> Đã lưu Corona library: %\\n\" matLibFile
-        ) catch (format \"[!] Không thể ghi file .mat: %\\n\" (getCurrentException()))
-
-        if (meditMaterials != undefined) do (
-            local maxSlots = amin createdMats.count meditMaterials.count
-            for i = 1 to maxSlots do meditMaterials[i] = createdMats[i]
-        )
+        try ( saveTempMaterialLibrary matLib matLibFile ) catch (format \"[!] Could not save Corona library: %\\n\" (getCurrentException()))
         try (
             sme.Open()
-            local viewName = \"AI4K_Corona_Library\"
-            local viewIndex = sme.GetViewByName viewName
-            if (viewIndex == 0) then viewIndex = sme.CreateView viewName
+            local viewIndex = sme.GetViewByName \"AI4K_Corona_Library\"
+            if viewIndex == 0 then viewIndex = sme.CreateView \"AI4K_Corona_Library\"
             local smeView = sme.GetView viewIndex
-            {all_nodes_code}
-            smeView.SetSelectedNodes #()
-        ) catch (format \"[!] Không thể xếp node trên SME: %\\n\" (getCurrentException()))
-
-        messageBox ((createdMats.count as string) + \" Corona materials created.\\nThư viện: \" + matLibFile) title:\"AI 4K Studio — Corona Library\" beep:false
+            for i = 1 to createdMats.count do try (smeView.CreateNode createdMats[i] [mod (i - 1) 6 * 420, floor ((i - 1) / 6.0) * 380]) catch ()
+        ) catch (format \"[!] Could not arrange SME nodes: %\\n\" (getCurrentException()))
+        messageBox ((createdMats.count as string) + \" Corona materials created.\") title:\"AI 4K Studio — Corona Library\" beep:false
     )
 )
 """

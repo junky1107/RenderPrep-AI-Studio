@@ -27,8 +27,8 @@ class MaterialSurfaceTests(unittest.TestCase):
         self.assertEqual(surface["mode"], "combined")
         self.assertTrue(surface["maps"]["height"]["enabled"])
         self.assertTrue(surface["maps"]["normal"]["enabled"])
-        self.assertEqual(surface["height_amount"], 0.2)
-        self.assertEqual(surface["normal_strength"], 0.2)
+        self.assertEqual(surface["height_amount"], 1.0)
+        self.assertEqual(surface["normal_strength"], 1.0)
         self.assertEqual(serialize_surface(surface)["maps"]["normal"]["enabled"], True)
         self.assertEqual(surface["maps"]["base_color"]["color_space"], "srgb")
         self.assertEqual(surface["maps"]["normal"]["color_space"], "non_color")
@@ -102,7 +102,7 @@ class MaterialSurfaceTests(unittest.TestCase):
         self.assertEqual(surface["mode"], "normal")
         self.assertEqual(surface["maps"]["normal"]["source_role"], "bump")
         self.assertFalse(surface["maps"]["height"]["enabled"])
-        self.assertEqual(surface["normal_strength"], 0.45)
+        self.assertEqual(surface["normal_strength"], 1.0)
 
     def test_flat_mode_disables_surface_maps_without_deleting_the_assets(self):
         material = {

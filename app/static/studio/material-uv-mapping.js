@@ -82,22 +82,23 @@
 
   function applyMaterialUvTransform(texture, params = {}, basis = {}) {
     if (!texture) return texture;
+    const hasResolvedRepeat = Number.isFinite(Number(params.repeat_u)) && Number.isFinite(Number(params.repeat_v));
     const textureScale = clamp(finiteNumber(basis.textureScale ?? params.texture_scale ?? params.textureScale, 1), 1, 3);
-    const tilingU = clamp(finiteNumber(params.tiling_u ?? params.tilingU, 1), 0.1, 12);
-    const tilingV = clamp(finiteNumber(params.tiling_v ?? params.tilingV, 1), 0.1, 12);
+    const tilingU = hasResolvedRepeat ? 1 : clamp(finiteNumber(params.tiling_u ?? params.tilingU, 1), 0.1, 12);
+    const tilingV = hasResolvedRepeat ? 1 : clamp(finiteNumber(params.tiling_v ?? params.tilingV, 1), 0.1, 12);
     const repeatU = finiteNumber(basis.repeatU, 1);
     const repeatV = finiteNumber(basis.repeatV, 1);
-    const cropSizeU = clamp(finiteNumber(params.uv_crop_size_u ?? params.uvCropSizeU, 1), 0.05, 1);
-    const cropSizeV = clamp(finiteNumber(params.uv_crop_size_v ?? params.uvCropSizeV, 1), 0.05, 1);
+    const cropSizeU = clamp(finiteNumber(params.crop_size_u ?? params.uv_crop_size_u ?? params.uvCropSizeU, 1), 0.05, 1);
+    const cropSizeV = clamp(finiteNumber(params.crop_size_v ?? params.uv_crop_size_v ?? params.uvCropSizeV, 1), 0.05, 1);
     const centerU = clamp(
-      finiteNumber(params.uv_crop_center_u ?? params.uvCropCenterU, 0.5), cropSizeU / 2, 1 - cropSizeU / 2
+      finiteNumber(params.crop_center_u ?? params.uv_crop_center_u ?? params.uvCropCenterU, 0.5), cropSizeU / 2, 1 - cropSizeU / 2
     );
     const centerV = clamp(
-      finiteNumber(params.uv_crop_center_v ?? params.uvCropCenterV, 0.5), cropSizeV / 2, 1 - cropSizeV / 2
+      finiteNumber(params.crop_center_v ?? params.uv_crop_center_v ?? params.uvCropCenterV, 0.5), cropSizeV / 2, 1 - cropSizeV / 2
     );
-    const rotation = finiteNumber(params.rotation, 0);
-    const scaleU = repeatU * tilingU * cropSizeU / textureScale;
-    const scaleV = repeatV * tilingV * cropSizeV / textureScale;
+    const rotation = finiteNumber(params.rotation_degrees ?? params.rotation, 0);
+    const scaleU = (hasResolvedRepeat ? Number(params.repeat_u) : repeatU * tilingU / textureScale) * cropSizeU;
+    const scaleV = (hasResolvedRepeat ? Number(params.repeat_v) : repeatV * tilingV / textureScale) * cropSizeV;
     const angle = rotation * Math.PI / 180;
     const cosine = Math.cos(angle);
     const sine = Math.sin(angle);
@@ -108,6 +109,16 @@
     texture.center.set(0.5, 0.5);
     texture.offset.set(centerU - 0.5, centerV - 0.5);
     texture.rotation = angle;
+    const uvChannel = Number(params.uv_channel ?? 1);
+    if (Number.isInteger(uvChannel) && uvChannel >= 1) {
+      if ("channel" in texture && uvChannel === 1) texture.channel = 0;
+      else if ("channel" in texture && uvChannel > 1) {
+        texture.channel = 0;
+        console.warn(`UV channel ${uvChannel} requested, but this preview geometry only guarantees channel 1.`);
+      } else if (uvChannel !== 1) {
+        console.warn(`UV channel ${uvChannel} is not supported by this preview texture API.`);
+      }
+    }
     if (texture.matrix?.set) {
       texture.matrix.set(
         cosine * scaleU, -sine * scaleV, locationU,

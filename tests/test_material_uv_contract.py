@@ -49,6 +49,20 @@ class MaterialUvContractTests(unittest.TestCase):
                     "uv_crop_center_u": 0.3, "uv_crop_center_v": 0.65,
                     "uv_crop_size_u": 0.5, "uv_crop_size_v": 0.4,
                 },
+                "bump": {"path": "height.png", "map_kind": "height"},
+                "normal": {"path": "normal.png", "map_kind": "normal"},
+                "surface": {
+                    "schema_version": 2,
+                    "mode": "combined",
+                    "maps": {
+                        "height": {"enabled": True, "uv": {
+                            "repeat_u": 2.0, "repeat_v": 3.0, "rotation_degrees": 90.0,
+                            "crop_center_u": 0.3, "crop_center_v": 0.65,
+                            "crop_size_u": 0.5, "crop_size_v": 0.4, "uv_channel": 2,
+                        }},
+                        "normal": {"enabled": True, "normal_convention": "directx", "uv": {"repeat_u": 5.0, "repeat_v": 5.0}},
+                    },
+                },
             }
             saved = repository.save(document, expected_revision=0)
             loaded = repository.get("wood")
@@ -59,6 +73,13 @@ class MaterialUvContractTests(unittest.TestCase):
         ):
             self.assertEqual(saved["params"][key], document["params"][key])
             self.assertEqual(loaded["params"][key], document["params"][key])
+        self.assertEqual(loaded["surface"]["maps"]["height"]["uv"], {
+            "repeat_u": 2.0, "repeat_v": 3.0, "rotation_degrees": 90.0,
+            "crop_center_u": 0.3, "crop_center_v": 0.65,
+            "crop_size_u": 0.5, "crop_size_v": 0.4, "uv_channel": 2,
+        })
+        self.assertEqual(loaded["surface"]["maps"]["normal"]["uv"], {"repeat_u": 5.0, "repeat_v": 5.0})
+        self.assertEqual(loaded["surface"]["maps"]["normal"]["normal_convention"], "directx")
 
     def test_missing_bump_distance_keeps_the_legacy_point_eight_millimeter_default(self):
         normalized = normalize_material_document({"id": "legacy-wood", "params": {"bump": 0.5}})

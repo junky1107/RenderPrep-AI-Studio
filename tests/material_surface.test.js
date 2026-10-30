@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 
 const { mergeScannedMaterials } = require("../app/static/studio/material-persistence.js");
-const { resolveSurface, setMode, setStrength } = require("../app/static/studio/material-surface.js");
+const { resolveSurface, resolveMapUV, setMode, setStrength } = require("../app/static/studio/material-surface.js");
 
 test("legacy documents keep combined height and normal maps enabled", () => {
   const surface = resolveSurface({
@@ -14,8 +14,8 @@ test("legacy documents keep combined height and normal maps enabled", () => {
   assert.equal(surface.mode, "combined");
   assert.equal(surface.maps.height.enabled, true);
   assert.equal(surface.maps.normal.enabled, true);
-  assert.equal(surface.normal_strength, 0.2);
-  assert.equal(surface.height_amount, 0.2);
+  assert.equal(surface.normal_strength, 1);
+  assert.equal(surface.height_amount, 1);
   assert.equal(surface.maps.base_color.color_space, "srgb");
   assert.equal(surface.maps.normal.color_space, "non_color");
   assert.equal(surface.maps.normal.normal_convention, "unknown");
@@ -126,4 +126,40 @@ test("map interpretation and per-map UV settings survive serialization", () => {
   const resolved = resolveSurface(material);
   assert.equal(resolved.maps.normal.normal_convention, "directx");
   assert.deepEqual(material.surface.maps.normal.uv, { repeat_u: 5, repeat_v: 5 });
+});
+
+test("map UV resolution applies inherited globals and explicit map overrides", () => {
+  const surface = resolveSurface({
+    id: "uv-contract",
+    base_color: { path: "wood.jpg" },
+    bump: { path: "height.jpg" },
+    normal: { path: "normal.png", map_kind: "normal" },
+    params: { tiling_u: 1, tiling_v: 1, texture_scale: 1 },
+    surface: {
+      schema_version: 2,
+      mode: "combined",
+      maps: {
+        height: { enabled: true, uv: {
+          repeat_u: 2, repeat_v: 3, rotation_degrees: 90,
+          crop_center_u: 0.3, crop_center_v: 0.65,
+          crop_size_u: 0.5, crop_size_v: 0.4, uv_channel: 2,
+        } },
+        normal: { enabled: true, uv: { repeat_u: 5, repeat_v: 5 } },
+      },
+    },
+  });
+  assert.deepEqual(resolveMapUV(surface, "base_color", "material"), {
+    repeat_u: 1, repeat_v: 1, rotation_degrees: 0,
+    crop_center_u: 0.5, crop_center_v: 0.5, crop_size_u: 1, crop_size_v: 1, uv_channel: 1,
+  });
+  assert.deepEqual(resolveMapUV(surface, "height", "material"), {
+    repeat_u: 2, repeat_v: 3, rotation_degrees: 90,
+    crop_center_u: 0.3, crop_center_v: 0.65, crop_size_u: 0.5, crop_size_v: 0.4, uv_channel: 2,
+  });
+  assert.deepEqual(resolveMapUV(surface, "normal", "material").repeat_u, 5);
+  const withGeometry = { ...surface, geometry_uv_defaults: {
+    room_floor: { repeat_u: 5, repeat_v: 3, rotation_degrees: 90 },
+  } };
+  assert.deepEqual(resolveMapUV(withGeometry, "height", "room_floor").repeat_u, 10);
+  assert.deepEqual(resolveMapUV(withGeometry, "height", "room_floor").rotation_degrees, 180);
 });

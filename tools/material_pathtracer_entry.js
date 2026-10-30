@@ -433,8 +433,8 @@ function create(canvas, modelType = "sphere", sceneSpec = {}) {
 
     const level = clamp(params.level, 0, 1, 1);
     const bumpAmount = clamp(params.bump, 0, 1, 0.35);
-    const heightAmount = clamp(params.height_amount, 0, 1, bumpAmount);
-    const normalStrength = clamp(params.normal_strength, 0, 1, bumpAmount);
+    const heightAmount = bumpAmount * clamp(params.height_amount, 0, 1, 1);
+    const normalStrength = bumpAmount * clamp(params.normal_strength, 0, 1, 1);
     built.material.color.setScalar(level);
     built.material.map = baseTexture;
     built.material.roughness = clamp(params.roughness, 0, 1, 0.3);

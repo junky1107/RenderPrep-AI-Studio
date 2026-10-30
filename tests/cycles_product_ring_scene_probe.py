@@ -1,13 +1,15 @@
 import sys
 import math
+import os
 from pathlib import Path
 
 import bpy
 
 
 project_root = Path(__file__).resolve().parents[1]
-portable_app = project_root / "Upgrade4K_Portable" / "app"
-sys.path.insert(0, str(portable_app))
+runtime_root = Path(os.environ.get("UPGRADE4K_TEST_ROOT", str(project_root))).resolve()
+runtime_app = runtime_root / "app"
+sys.path.insert(0, str(runtime_app))
 import cycles_render_worker as worker
 
 worker.choose_cycles_device = lambda scene: ("CPU", "product ring test", [])

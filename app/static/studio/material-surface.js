@@ -8,6 +8,44 @@
   const ROLES = ["base_color", "height", "normal", "noise"];
   const COLOR_SPACES = new Set(["srgb", "linear", "non_color"]);
   const NORMAL_CONVENTIONS = new Set(["unknown", "opengl", "directx"]);
+  const UV_KEYS = new Set([
+    "repeat_u", "repeat_v", "rotation_degrees", "crop_center_u", "crop_center_v",
+    "crop_size_u", "crop_size_v", "uv_channel",
+  ]);
+
+  function normalizeUv(uv, role) {
+    if (Object.keys(uv).some(key => !UV_KEYS.has(key))) throw new TypeError(`UV settings for ${role} contain unsupported fields.`);
+    const result = structuredClone(uv);
+    const ranges = {
+      repeat_u: [0.1, 12], repeat_v: [0.1, 12], rotation_degrees: [-180, 180],
+      crop_center_u: [0, 1], crop_center_v: [0, 1], crop_size_u: [0.05, 1], crop_size_v: [0.05, 1],
+    };
+    for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+      if (Object.hasOwn(result, key)) result[key] = number(result[key], `${role}.${key}`, 1, minimum, maximum);
+    }
+    if (Object.hasOwn(result, "uv_channel") &&
+        (!Number.isInteger(result.uv_channel) || result.uv_channel < 1 || result.uv_channel > 99)) {
+      throw new TypeError(`UV channel for ${role} must be an integer from 1 to 99.`);
+    }
+    return result;
+  }
+
+  function globalUv(params) {
+    const values = {
+      tiling_u: number(params.tiling_u ?? params.tilingU, "tiling_u", 1, 0.1, 12),
+      tiling_v: number(params.tiling_v ?? params.tilingV, "tiling_v", 1, 0.1, 12),
+      rotation_degrees: number(params.rotation, "rotation", 0, -180, 180),
+      crop_center_u: number(params.uv_crop_center_u ?? params.uvCropCenterU, "crop_center_u", 0.5, 0, 1),
+      crop_center_v: number(params.uv_crop_center_v ?? params.uvCropCenterV, "crop_center_v", 0.5, 0, 1),
+      crop_size_u: number(params.uv_crop_size_u ?? params.uvCropSizeU, "crop_size_u", 1, 0.05, 1),
+      crop_size_v: number(params.uv_crop_size_v ?? params.uvCropSizeV, "crop_size_v", 1, 0.05, 1),
+      texture_scale: number(params.texture_scale ?? params.textureScale, "texture_scale", 1, 1, 3),
+    };
+    const channel = params.uv_channel ?? 1;
+    if (!Number.isInteger(channel) || channel < 1 || channel > 99) throw new TypeError("UV channel must be an integer from 1 to 99.");
+    values.uv_channel = channel;
+    return values;
+  }
 
   function interpretation(role, item) {
     const colorSpace = item.color_space || (role === "base_color" ? "srgb" : "non_color");
@@ -57,17 +95,17 @@
     const params = material.params && typeof material.params === "object" ? material.params : {};
     const assets = availableAssets(material, sharedBump);
     const supplied = material.surface;
+    const defaultUv = globalUv(params);
     let surface;
     if (supplied === undefined || supplied === null) {
       const hasHeight = Boolean(assets.height[1]);
       const hasNormal = Boolean(assets.normal[1]);
       const mode = hasHeight && hasNormal ? "combined" : hasHeight ? "height" : hasNormal ? "normal" : "flat";
-      const bumpAmount = number(params.bump, "bump", 0.35, 0, 1);
       surface = {
         schema_version: VERSION,
         mode,
-        normal_strength: number(params.normal_strength, "normal_strength", bumpAmount, 0, 1),
-        height_amount: number(params.height_amount, "height_amount", bumpAmount, 0, 1),
+        normal_strength: number(params.normal_strength, "normal_strength", 1, 0, 1),
+        height_amount: number(params.height_amount, "height_amount", 1, 0, 1),
         height_distance_mm: number(params.bump_distance_mm, "height_distance_mm", 0.8, 0, 2),
         maps: {
           base_color: { enabled: Boolean(assets.base_color[1]), uv: {}, color_space: "srgb" },
@@ -94,7 +132,7 @@
         }
         normalizedMaps[role] = {
           enabled: item.enabled ?? null,
-          uv: structuredClone(item.uv || {}),
+          uv: normalizeUv(item.uv || {}, role),
           ...interpretation(role, item),
         };
       }
@@ -127,7 +165,43 @@
         normal_convention: item.normal_convention,
       };
     }
-    return { ...surface, maps: effectiveMaps };
+    return { ...surface, maps: effectiveMaps, default_uv: defaultUv };
+  }
+
+  function resolveMapUV(surface, role, geometryRole) {
+    if (!ROLES.includes(role)) throw new TypeError(`Map role ${role} is not supported.`);
+    const defaults = surface.default_uv || globalUv({});
+    const override = surface.maps?.[role]?.uv || {};
+    const geometry = surface.geometry_uv_defaults?.[geometryRole] || {};
+    if (!geometry || typeof geometry !== "object" || Array.isArray(geometry)) {
+      throw new TypeError(`Geometry UV defaults for ${geometryRole} are invalid.`);
+    }
+    const repeatU = number(override.repeat_u ?? defaults.tiling_u, `${role}.repeat_u`, 1, 0.1, 12);
+    const repeatV = number(override.repeat_v ?? defaults.tiling_v, `${role}.repeat_v`, 1, 0.1, 12);
+    const geometryRepeatU = number(geometry.repeat_u, `${geometryRole}.repeat_u`, 1, 0.1, 1000);
+    const geometryRepeatV = number(geometry.repeat_v, `${geometryRole}.repeat_v`, 1, 0.1, 1000);
+    const rotation = number(override.rotation_degrees ?? defaults.rotation_degrees, `${role}.rotation_degrees`, 0, -180, 180)
+      + number(geometry.rotation_degrees, `${geometryRole}.rotation_degrees`, 0, -360, 360);
+    const cropCenterU = number(override.crop_center_u ?? defaults.crop_center_u, `${role}.crop_center_u`, 0.5, 0, 1);
+    const cropCenterV = number(override.crop_center_v ?? defaults.crop_center_v, `${role}.crop_center_v`, 0.5, 0, 1);
+    const cropSizeU = number(override.crop_size_u ?? defaults.crop_size_u, `${role}.crop_size_u`, 1, 0.05, 1);
+    const cropSizeV = number(override.crop_size_v ?? defaults.crop_size_v, `${role}.crop_size_v`, 1, 0.05, 1);
+    if (cropCenterU < cropSizeU / 2 || cropCenterU > 1 - cropSizeU / 2 ||
+        cropCenterV < cropSizeV / 2 || cropCenterV > 1 - cropSizeV / 2) {
+      throw new TypeError(`Crop window for ${role} lies outside the map bounds.`);
+    }
+    const uvChannel = override.uv_channel ?? defaults.uv_channel;
+    if (!Number.isInteger(uvChannel) || uvChannel < 1 || uvChannel > 99) throw new TypeError(`UV channel for ${role} is invalid.`);
+    return {
+      repeat_u: geometryRepeatU * repeatU / defaults.texture_scale,
+      repeat_v: geometryRepeatV * repeatV / defaults.texture_scale,
+      rotation_degrees: rotation,
+      crop_center_u: cropCenterU,
+      crop_center_v: cropCenterV,
+      crop_size_u: cropSizeU,
+      crop_size_v: cropSizeV,
+      uv_channel: uvChannel,
+    };
   }
 
   function serializeSurface(surface) {
@@ -181,5 +255,5 @@
     return resolveSurface(material, sharedBump);
   }
 
-  return { resolveSurface, serializeSurface, setMode, setStrength, modes: Array.from(MODES) };
+  return { resolveSurface, resolveMapUV, serializeSurface, setMode, setStrength, modes: Array.from(MODES) };
 });

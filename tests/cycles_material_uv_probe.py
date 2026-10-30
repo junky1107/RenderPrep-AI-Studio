@@ -33,18 +33,31 @@ spec = {
     "bump_kind": "height",
     "noise_target": "none",
     "level": 1.0,
+    "map_color_space": {"base_color": "srgb", "height": "non_color", "normal": "non_color"},
+    "normal_convention": "unknown",
+    "map_uv": {
+        "material": {
+            "base_color": {"repeat_u": 1.0, "repeat_v": 1.0, "rotation_degrees": 0.0, "crop_center_u": 0.5, "crop_center_v": 0.5, "crop_size_u": 1.0, "crop_size_v": 1.0, "uv_channel": 1},
+            "height": {"repeat_u": 2.0, "repeat_v": 3.0, "rotation_degrees": 90.0, "crop_center_u": 0.3, "crop_center_v": 0.65, "crop_size_u": 0.5, "crop_size_v": 0.4, "uv_channel": 2},
+            "normal": {"repeat_u": 5.0, "repeat_v": 5.0, "rotation_degrees": 0.0, "crop_center_u": 0.5, "crop_center_v": 0.5, "crop_size_u": 1.0, "crop_size_v": 1.0, "uv_channel": 1},
+        },
+    },
 }
-material = cycles_render_worker.make_uv_material(spec, image, image, None, None, 1.0, 1.0)
-mapping = next(node for node in material.node_tree.nodes if node.bl_idname == "ShaderNodeMapping")
-scale = mapping.inputs["Scale"].default_value
-location = mapping.inputs["Location"].default_value
-angle = math.radians(30.0)
+warnings = []
+material = cycles_render_worker.make_uv_material(spec, image, image, image, None, 1.0, 1.0, warnings=warnings)
+height_mapping = next(node for node in material.node_tree.nodes if node.bl_idname == "ShaderNodeMapping" and node.label.startswith("height UV"))
+normal_mapping = next(node for node in material.node_tree.nodes if node.bl_idname == "ShaderNodeMapping" and node.label.startswith("normal UV"))
+scale = height_mapping.inputs["Scale"].default_value
+location = height_mapping.inputs["Location"].default_value
+angle = math.radians(90.0)
 center_x = location[0] + math.cos(angle) * scale[0] * 0.5 - math.sin(angle) * scale[1] * 0.5
 center_y = location[1] + math.sin(angle) * scale[0] * 0.5 + math.cos(angle) * scale[1] * 0.5
 bump = next(node for node in material.node_tree.nodes if node.bl_idname == "ShaderNodeBump")
-assert tuple(round(value, 6) for value in scale) == (1.0, 0.2, 1.0), scale[:]
+assert tuple(round(value, 6) for value in scale) == (1.0, 1.2, 1.0), scale[:]
 assert abs(center_x - 0.3) < 1e-6 and abs(center_y - 0.65) < 1e-6, (center_x, center_y)
 assert abs(bump.inputs["Distance"].default_value - 0.0004) < 1e-9
+assert tuple(round(value, 6) for value in normal_mapping.inputs["Scale"].default_value) == (5.0, 5.0, 1.0)
+assert any(warning.startswith("UV channel 2 requested") for warning in warnings), warnings
 
 legacy_spec = dict(spec, tiling_u=1.0, tiling_v=1.0, rotation_degrees=0.0)
 for key in ("uv_crop_center_u", "uv_crop_center_v", "uv_crop_size_u", "uv_crop_size_v"):
