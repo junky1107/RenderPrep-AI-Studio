@@ -21,6 +21,7 @@ from app.material_repository import (  # noqa: E402
     MaterialRepository,
     normalize_material_document,
 )
+from app.material_surface import resolve_surface  # noqa: E402
 from app import main as main_module  # noqa: E402
 
 
@@ -96,6 +97,61 @@ class MaterialRepositoryTests(unittest.TestCase):
         self.assertEqual(first["params"]["bump"], 0.0)
         self.assertEqual(second["params"]["ior"], 1.52)
         self.assertEqual(first.get("migration"), second.get("migration"))
+
+    def test_legacy_documents_migrate_to_explicit_combined_surface_state(self):
+        document = {
+            "id": "legacy-21386",
+            "bump": {"path": str(self.root / "height.jpg"), "map_kind": "height"},
+            "normal": {"path": str(self.root / "normal.png"), "map_kind": "normal"},
+            "params": {"bump": 0.2},
+        }
+
+        normalized = normalize_material_document(document, base_dir=self.root)
+
+        self.assertEqual(normalized["surface"]["mode"], "combined")
+        self.assertTrue(normalized["surface"]["maps"]["height"]["enabled"])
+        self.assertTrue(normalized["surface"]["maps"]["normal"]["enabled"])
+
+    def test_saved_height_only_surface_choice_does_not_enable_a_new_normal_map(self):
+        document = {
+            "id": "height-only",
+            "bump": {"path": str(self.root / "height.jpg"), "map_kind": "height"},
+            "normal": {"path": str(self.root / "new-normal.png"), "map_kind": "normal"},
+            "surface": {
+                "schema_version": 2,
+                "mode": "height",
+                "normal_strength": 0.35,
+                "height_amount": 0.2,
+                "height_distance_mm": 0.8,
+                "maps": {"height": {"enabled": True}, "normal": {"enabled": False}},
+            },
+        }
+
+        normalized = normalize_material_document(document, base_dir=self.root)
+
+        self.assertEqual(normalized["surface"]["mode"], "height")
+        self.assertTrue(normalized["surface"]["maps"]["height"]["enabled"])
+        self.assertFalse(normalized["surface"]["maps"]["normal"]["enabled"])
+
+    def test_shared_height_choice_survives_save_without_a_local_map_asset(self):
+        document = {
+            "id": "shared-wood",
+            "params": {},
+            "surface": {
+                "schema_version": 2,
+                "mode": "height",
+                "normal_strength": 0.35,
+                "height_amount": 0.2,
+                "height_distance_mm": 0.8,
+                "maps": {"height": {"enabled": True}},
+            },
+        }
+
+        normalized = normalize_material_document(document, base_dir=self.root)
+        resolved = resolve_surface(normalized, {"path": "shared-height.jpg", "map_kind": "height"})
+
+        self.assertTrue(normalized["surface"]["maps"]["height"]["enabled"])
+        self.assertTrue(resolved["maps"]["height"]["enabled"])
 
     def test_v2_document_migrates_without_inventing_missing_source_provenance(self):
         source = {"id": "oak", "schema_version": 2, "params": {"roughness": 0.4}}

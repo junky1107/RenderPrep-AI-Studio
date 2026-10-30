@@ -63,15 +63,15 @@ Ruling: Display-transform differences are recorded in both manifests but do not 
 
 ## Task 2: Một trạng thái vật liệu nhất quán và bật/tắt map rõ ràng
 
-**Files:** create `app/material_surface.py`, `app/static/studio/material-surface.js`, `tests/test_material_surface.py`, `tests/material_surface.test.js`; modify `app/material_repository.py`, `app/material_renderer.py`, `app/static/app.js`, `app/static/index.html`, `app/static/studio/material-persistence.js`.
+**Files:** create `app/material_surface.py`, `app/static/studio/material-surface.js`, `tests/test_material_surface.py`, `tests/material_surface.test.js`; modify `app/material_repository.py`, `app/material_renderer.py`, `app/cycles_render_worker.py`, `app/static/app.js`, `app/static/index.html`, `app/static/studio/material-persistence.js`, `tools/material_pathtracer_entry.js`.
 
 **Interfaces:** `resolve_surface(material: dict) -> dict` trả `{schema_version: 2, mode, maps, normal_strength, height_amount, height_distance_mm}`; mode enum `flat|height|normal|combined`. Mỗi map lưu `enabled`, `uv`, `color_space`, `normal_convention` khi áp dụng. JS `resolveSurface(material)` cùng fixture semantics.
 
-- [ ] Viết test migration tài liệu cũ giữ đúng effective maps; map disabled không đi vào shader/export; phát hiện file mới không đổi mode đã lưu; dữ liệu NaN/Infinity bị từ chối. Chạy Python test mới và `node --test tests/material_surface.test.js`, xác nhận fail.
-- [ ] Implement resolver/migration; tách normal strength và height strength, giữ compatibility conversion rõ ràng từ bump cũ. Map mới phát hiện chỉ xuất hiện ở danh sách tài nguyên; trạng thái bật được thể hiện rõ.
-- [ ] UI cho chọn mode và nâng cao từng map. Dùng chung một hàm cập nhật state cho dòng bảng và panel; flush giá trị đang sửa trước snapshot render, tránh debounce giữ số cũ.
-- [ ] Test chỉnh bump 0.26 -> 0.20 rồi render ngay: row/panel/request/persisted state đều 0.20; test mở lại cả bốn mode.
-- [ ] Chạy tests mới và persistence/render-settings tests hiện có; review và commit task.
+- [x] Viết test migration tài liệu cũ giữ đúng effective maps; map disabled không đi vào resolver đầu ra; phát hiện file mới không đổi mode đã lưu; dữ liệu NaN/Infinity bị từ chối. Chạy Python test mới và `node --test tests/material_surface.test.js`, xác nhận fail trước khi implement.
+- [x] Implement resolver/migration; tách normal strength và height strength, giữ compatibility conversion rõ ràng từ bump cũ. Map mới phát hiện chỉ xuất hiện ở danh sách tài nguyên; trạng thái bật được thể hiện rõ.
+- [x] UI cho chọn mode và hai cường độ riêng. Một updater được gọi từ drawer và panel; lưu trạng thái đồng bộ trong bộ nhớ trước khi render snapshot và flush hàng đợi lưu trước request.
+- [x] Test chỉnh bump 0.26 -> 0.20 trước khi tạo snapshot và mở lại cả bốn mode; browser e2e toàn bộ UI được giữ cho Task 6.
+- [x] Chạy tests mới và persistence/render-settings tests hiện có; review diff và commit Task 2.
 
 ## Task 3: Đồng nhất UV, map interpretation và export
 

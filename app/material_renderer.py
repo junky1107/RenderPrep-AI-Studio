@@ -25,6 +25,7 @@ from app.config import BASE_DIR, OUTPUTS_DIR, TEMP_DIR
 from app.material_output_paths import OutputPathError, plan_render_outputs
 from app.material_scene_spec import SceneSpecError, resolve_scene_spec, scene_spec_hash
 from app.material_quality import QualityProfileError, resolve_quality
+from app.material_surface import MaterialSurfaceError, resolve_surface
 
 RENDER_OUTPUT_DIR = OUTPUTS_DIR / "material_renders"
 MATERIAL_PREVIEW_DIR = TEMP_DIR / "material_previews"
@@ -305,7 +306,8 @@ def _build_render_provenance(spec: Dict[str, Any], worker_metadata: Dict[str, An
     params = {
         key: spec.get(key)
         for key in (
-            "level", "roughness", "bump_amount", "bump_distance_mm", "ior", "texture_scale",
+            "level", "roughness", "surface_mode", "normal_strength", "height_amount",
+            "bump_amount", "bump_distance_mm", "ior", "texture_scale",
             "tiling_u", "tiling_v", "rotation_degrees", "uv_crop_center_u", "uv_crop_center_v",
             "uv_crop_size_u", "uv_crop_size_v", "metalness", "clearcoat",
             "clearcoat_rough", "refract_amount", "opacity",
@@ -425,11 +427,17 @@ def render_material_cycles(
         denoise = True
 
     params = material.get("params") if isinstance(material.get("params"), dict) else {}
+    try:
+        surface = resolve_surface(material)
+    except MaterialSurfaceError as exc:
+        raise MaterialRenderError(str(exc), 422) from exc
+    effective_maps = surface["maps"]
     maps = {
-        key: material.get(key) if isinstance(material.get(key), dict) else {}
-        for key in ("base_color", "bump", "normal", "noise")
+        "base_color": effective_maps["base_color"]["asset"] or {},
+        "bump": effective_maps["height"]["asset"] or {},
+        "normal": effective_maps["normal"]["asset"] or {},
+        "noise": effective_maps["noise"]["asset"] or {},
     }
-    default_bump_distance_mm = 0.8
     preview_model = str(material.get("preview_model") or "sphere")
     if preview_model not in {"sphere", "shader_ball", "box", "plank", "product_ring"}:
         preview_model = "sphere"
@@ -467,13 +475,13 @@ def render_material_cycles(
         "noise": _image_path(maps["noise"], "Noise"),
         "noise_kind": str(maps["noise"].get("map_kind") or "scalar"),
         "noise_target": str(params.get("noise_target") or "refraction"),
+        "surface_mode": surface["mode"],
+        "normal_strength": surface["normal_strength"],
+        "height_amount": surface["height_amount"],
         "level": _clamp_number(params.get("level"), 1.0, 0.0, 1.0),
         "roughness": _clamp_number(params.get("roughness"), 0.3, 0.0, 1.0),
-        "bump_amount": _clamp_number(params.get("bump"), 0.35, 0.0, 1.0),
-        "bump_distance_mm": _clamp_number(
-            params.get("bump_distance_mm", default_bump_distance_mm),
-            default_bump_distance_mm, 0.0, 2.0,
-        ),
+        "bump_amount": surface["height_amount"],
+        "bump_distance_mm": surface["height_distance_mm"],
         "ior": _clamp_number(params.get("ior"), 1.52, 0.0, 3.0),
         "texture_scale": _clamp_number(params.get("texture_scale"), 1.0, 1.0, 3.0),
         "tiling_u": _clamp_number(params.get("tiling_u", params.get("tilingU")), 1.0, 0.1, 12.0),

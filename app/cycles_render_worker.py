@@ -151,7 +151,7 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
         links.new(mapping.outputs["Vector"], normal_node.inputs["Vector"])
         normal = nodes.new("ShaderNodeNormalMap")
         normal.location = (-270, -190)
-        normal.inputs["Strength"].default_value = spec["bump_amount"]
+        normal.inputs["Strength"].default_value = float(spec.get("normal_strength", spec["bump_amount"]))
         links.new(normal_node.outputs["Color"], normal.inputs["Color"])
         bump_normal_output = normal.outputs["Normal"]
     if bump_node:
@@ -160,7 +160,7 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
         height_scale = nodes.new("ShaderNodeMath")
         height_scale.operation = "MULTIPLY"
         height_scale.location = (-300, -20)
-        height_scale.inputs[1].default_value = spec["bump_amount"]
+        height_scale.inputs[1].default_value = float(spec.get("height_amount", spec["bump_amount"]))
         links.new(bump_node.outputs["Color"], height_scale.inputs[0])
         bump = nodes.new("ShaderNodeBump")
         bump.location = (0, -30)

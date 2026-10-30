@@ -1529,6 +1529,20 @@
                     <input id="renderWorldColor" type="color" value="#767676">
                   </label>
                   <div class="vp-render-advanced-divider">Vật liệu đang chọn</div>
+                  <label class="vp-render-setting">Kết nối map bề mặt
+                    <select id="matSurfaceMode" onchange="updateMaterialSurfaceMode(studioMatState.activeIdx, this.value)">
+                      <option value="flat">Không dùng Bump / Normal</option>
+                      <option value="height">Chỉ dùng Height / Bump</option>
+                      <option value="normal">Chỉ dùng Normal</option>
+                      <option value="combined">Kết hợp Height + Normal</option>
+                    </select>
+                  </label>
+                  <label class="vp-render-setting">Normal strength
+                    <input id="matNormalStrength" type="number" min="0" max="1" step="0.01" value="0.35" oninput="updateActiveMaterialSurfaceStrength('normal_strength', this.value)">
+                  </label>
+                  <label class="vp-render-setting">Height amount
+                    <input id="matHeightAmount" type="number" min="0" max="1" step="0.01" value="0.35" oninput="updateActiveMaterialSurfaceStrength('height_amount', this.value)">
+                  </label>
                   <label class="vp-render-setting">Lặp UV • U
                     <input id="matTilingU" type="number" min="0.1" max="12" step="0.1" value="1" onchange="updateActiveMaterialUVFromControls()">
                   </label>
@@ -1780,11 +1794,12 @@
   <script src="/static/libs/OrbitControls.js"></script>
   <script src="/static/libs/GLTFLoader.js"></script>
   <script src="/static/libs/jszip.min.js"></script>
+  <script src="/static/studio/material-surface.js?v=20261030.1"></script>
   <script src="/static/studio/material-persistence.js?v=20261017.2"></script>
   <script src="/static/studio/material-camera-framing.js?v=20261018.1"></script>
   <script src="/static/studio/render-settings.js?v=20261021.2"></script>
   <script src="/static/studio/material-uv-mapping.js?v=20261021.3"></script>
   <script src="/static/studio/material-folder-upload.js?v=20261021.1"></script>
-  <script src="/static/app.js?v=20261021.5"></script>
+  <script src="/static/app.js?v=20261030.1"></script>
 </body>
 </html>

@@ -433,6 +433,8 @@ function create(canvas, modelType = "sphere", sceneSpec = {}) {
 
     const level = clamp(params.level, 0, 1, 1);
     const bumpAmount = clamp(params.bump, 0, 1, 0.35);
+    const heightAmount = clamp(params.height_amount, 0, 1, bumpAmount);
+    const normalStrength = clamp(params.normal_strength, 0, 1, bumpAmount);
     built.material.color.setScalar(level);
     built.material.map = baseTexture;
     built.material.roughness = clamp(params.roughness, 0, 1, 0.3);
@@ -441,9 +443,9 @@ function create(canvas, modelType = "sphere", sceneSpec = {}) {
     built.material.clearcoat = clamp(params.clearcoat, 0, 1, 0);
     built.material.clearcoatRoughness = clamp(params.clearcoat_rough, 0, 1, 0.2);
     built.material.bumpMap = bumpKind === "height" ? bumpTexture : null;
-    built.material.bumpScale = bumpKind === "height" ? bumpAmount * bumpDistanceMm * 0.001 : 1;
+    built.material.bumpScale = bumpKind === "height" ? heightAmount * bumpDistanceMm * 0.001 : 1;
     built.material.normalMap = normalTexture;
-    built.material.normalScale.set(bumpAmount, bumpAmount);
+    built.material.normalScale.set(normalStrength, normalStrength);
     built.material.transmission = clamp(params.refract_amount, 0, 1, 0);
     built.material.transmissionMap = noiseTarget === "refraction" ? noiseTexture : null;
     built.material.roughnessMap = noiseTarget === "roughness" ? noiseTexture : null;
@@ -471,8 +473,9 @@ function create(canvas, modelType = "sphere", sceneSpec = {}) {
       };
       surface.map = roomTexture("base", baseTexture);
       surface.bumpMap = bumpKind === "height" ? roomTexture("bump", bumpTexture) : null;
-      surface.bumpScale = bumpAmount * bumpDistanceMm * 0.001;
+      surface.bumpScale = heightAmount * bumpDistanceMm * 0.001;
       surface.normalMap = roomTexture("normal", normalTexture);
+      surface.normalScale.set(normalStrength, normalStrength);
       surface.roughnessMap = noiseTarget === "roughness" ? roomTexture("noise", noiseTexture) : null;
       surface.color.setScalar(baseTexture ? level : 0.55);
       surface.roughness = clamp(params.roughness, 0, 1, 0.3);

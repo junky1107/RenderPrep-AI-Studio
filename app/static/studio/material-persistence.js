@@ -1,8 +1,11 @@
 (function installMaterialPersistence(root, factory) {
-  const api = factory(root);
+  const surfaceApi = typeof module !== "undefined" && module.exports
+    ? require("./material-surface.js")
+    : root.MaterialSurfaceState;
+  const api = factory(root, surfaceApi);
   root.MaterialDocumentPersistence = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-})(typeof window !== "undefined" ? window : globalThis, function createMaterialPersistenceModule(root) {
+})(typeof window !== "undefined" ? window : globalThis, function createMaterialPersistenceModule(root, surfaceApi) {
   const DRAFT_STORAGE_PREFIX = "upgrade4k.material-draft.v1:";
   const MAX_KEEPALIVE_BODY_BYTES = 60 * 1024;
 
@@ -43,6 +46,7 @@
             ? defaultDistance
             : 0.8;
         }
+        material.surface = surfaceApi.serializeSurface(surfaceApi.resolveSurface(material, options.sharedBump || null));
         return material;
       }
       const merged = { ...scanned, ...clone(saved) };
@@ -50,6 +54,7 @@
       if (!Object.prototype.hasOwnProperty.call(saved.params || {}, "bump_distance_mm")) {
         merged.params.bump_distance_mm = 0.8;
       }
+      merged.surface = surfaceApi.serializeSurface(surfaceApi.resolveSurface(merged, options.sharedBump || null));
       merged.selected = Boolean(scanned.selected);
       return merged;
     });

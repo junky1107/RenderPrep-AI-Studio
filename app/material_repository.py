@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Optional
 
 from app.config import BASE_DIR, DATA_DIR
+from app.material_surface import MaterialSurfaceError, resolve_surface, serialize_surface
 
 
 SCHEMA_VERSION = 3
@@ -165,6 +166,11 @@ def normalize_material_document(document: Dict[str, Any], base_dir: Path = BASE_
             path = map_data.get("path")
             if path is not None and (not isinstance(path, str) or len(path) > 4096 or any(ord(ch) < 32 for ch in path)):
                 raise MaterialDocumentError(f"Đường dẫn map {slot} không hợp lệ.")
+
+    try:
+        normalized["surface"] = serialize_surface(resolve_surface(normalized))
+    except MaterialSurfaceError as exc:
+        raise MaterialDocumentError("Cấu hình bản đồ bề mặt không hợp lệ.") from exc
 
     _check_json_tree(normalized)
     try:

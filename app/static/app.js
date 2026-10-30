@@ -2641,10 +2641,11 @@ function syncWoodCornerRoomMaterials() {
   const cropSizeV = Number(params.uv_crop_size_v ?? params.uvCropSizeV ?? state.params.uvCropSizeV ?? 1);
   const level = Math.max(0, Math.min(1, Number(params.level ?? state.params.level) || 0));
   const roughness = Math.max(0, Math.min(1, Number(params.roughness ?? state.params.roughness) || 0));
-  const bumpAmount = Math.max(0, Math.min(1, Number(params.bump ?? params.bumpAmount ?? state.params.bumpAmount) || 0));
-  const bumpKind = active?.bump?.map_kind || studioMatState.sharedBump?.map_kind || "height";
-  const heightTexture = bumpKind === "height" ? state.currentBumpMap : null;
-  const normalTexture = state.currentNormalMap || (bumpKind === "normal" ? state.currentBumpMap : null);
+  const legacyBumpAmount = Math.max(0, Math.min(1, Number(params.bump ?? params.bumpAmount ?? state.params.bumpAmount) || 0));
+  let surface = null;
+  try { if (active) surface = resolveMaterialSurface(active); } catch (_) {}
+  const heightTexture = surface?.maps.height.enabled ? state.currentBumpMap : null;
+  const normalTexture = surface?.maps.normal.enabled ? state.currentNormalMap : null;
   const noiseTarget = params.noise_target || "refraction";
   const noiseTexture = state.currentNoiseMap;
   const sources = {
@@ -2699,8 +2700,9 @@ function syncWoodCornerRoomMaterials() {
     material.roughness = roughness;
     material.metalness = Math.max(0, Math.min(1, Number(params.metalness ?? state.params.metalness) || 0));
     material.ior = Math.max(0, Math.min(3, Number(params.ior ?? state.params.ior) || 1.52));
-    material.bumpScale = bumpAmount * materialBumpDistanceMeters(params);
-    material.normalScale.set(bumpAmount, bumpAmount);
+    material.bumpScale = (surface?.height_amount ?? legacyBumpAmount) * materialBumpDistanceMeters(params);
+    const normalStrength = surface?.normal_strength ?? legacyBumpAmount;
+    material.normalScale.set(normalStrength, normalStrength);
     material.transmission = Math.max(0, Math.min(1, Number(params.refract_amount ?? state.params.transmission) || 0));
     material.opacity = Math.max(0, Math.min(1, Number(params.opacity ?? 1)));
     material.transparent = material.opacity < 1 || noiseTarget === "opacity";
@@ -3092,19 +3094,25 @@ function getPathTracerMaterialConfig() {
   };
 
   if (active) {
-    const bumpMap = active.bump?.path ? active.bump : studioMatState.sharedBump;
+    const surface = resolveMaterialSurface(active);
+    const heightMap = surface.maps.height.enabled ? surface.maps.height.asset : null;
+    const normalMap = surface.maps.normal.enabled ? surface.maps.normal.asset : null;
+    const noiseMap = surface.maps.noise.enabled ? surface.maps.noise.asset : null;
     return {
       model: active.params?.corona_model || "physical",
       params: {
         ...(active.params || {}),
-        bump_distance_mm: Number(active.params?.bump_distance_mm ?? 0.8),
+        bump: surface.height_amount,
+        height_amount: surface.height_amount,
+        normal_strength: surface.normal_strength,
+        bump_distance_mm: surface.height_distance_mm,
       },
-      baseColorUrl: makeUrl(active.base_color, false, true) || mat3dSceneState.currentImageUrl,
-      bumpUrl: makeUrl(bumpMap, true),
-      bumpKind: bumpMap?.map_kind || "height",
-      normalUrl: makeUrl(active.normal, true),
-      noiseUrl: makeUrl(active.noise, true),
-      noiseKind: active.noise?.map_kind || "scalar"
+      baseColorUrl: makeUrl(surface.maps.base_color.asset, false, true) || mat3dSceneState.currentImageUrl,
+      bumpUrl: makeUrl(heightMap, true),
+      bumpKind: "height",
+      normalUrl: makeUrl(normalMap, true),
+      noiseUrl: makeUrl(noiseMap, true),
+      noiseKind: noiseMap?.map_kind || "scalar"
     };
   }
 
@@ -3651,6 +3659,11 @@ function currentMaterialCyclesPreviewSnapshot() {
   if (!material.bump?.path && studioMatState.sharedBump?.path) {
     material.bump = JSON.parse(JSON.stringify(studioMatState.sharedBump));
   }
+  if (!material.surface && window.MaterialSurfaceState) {
+    material.surface = window.MaterialSurfaceState.serializeSurface(
+      window.MaterialSurfaceState.resolveSurface(material, studioMatState.sharedBump || null)
+    );
+  }
   const rect = container.getBoundingClientRect();
   const aspect = Math.max(0.25, Math.min(4, rect.width / Math.max(1, rect.height)));
   const cameraState = pathTracerCameraState(aspect);
@@ -4062,10 +4075,16 @@ function updateMaterialRenderProgress(job, isBatch, materialCount = 1) {
 
 async function executeMaterialRender(mode, settings, materials) {
   const isBatch = mode === "batch";
+  if (materialPersistenceClient) await materialPersistenceClient.flushAll();
   const material = materials[0];
   const renderMaterials = materials.map(source => {
-    const copy = { ...source };
+    const copy = JSON.parse(JSON.stringify(source));
     if (!copy.bump?.path && studioMatState.sharedBump?.path) copy.bump = { ...studioMatState.sharedBump };
+    if (!copy.surface && window.MaterialSurfaceState) {
+      copy.surface = window.MaterialSurfaceState.serializeSurface(
+        window.MaterialSurfaceState.resolveSurface(copy, studioMatState.sharedBump || null)
+      );
+    }
     return copy;
   });
   const renderButton = document.getElementById("btnSnapshot4K");
@@ -5245,6 +5264,84 @@ function materialBumpDistanceMeters(params = {}) {
   return materialBumpDistanceMillimeters(params) / 1000;
 }
 
+function resolveMaterialSurface(material, sharedBump = studioMatState.sharedBump) {
+  const api = window.MaterialSurfaceState;
+  if (!api) throw new Error("Thiếu bộ quản lý map bề mặt vật liệu.");
+  return api.resolveSurface(material, sharedBump || null);
+}
+
+function storeMaterialSurface(material, surface) {
+  material.surface = window.MaterialSurfaceState.serializeSurface(surface);
+  return material.surface;
+}
+
+function surfaceModeOptionMarkup(material, mode, selectedMode) {
+  const surface = resolveMaterialSurface(material);
+  const hasHeight = Boolean(surface.maps.height.available);
+  const hasNormal = Boolean(surface.maps.normal.available);
+  const labels = {
+    flat: "Không dùng Bump / Normal",
+    height: "Chỉ dùng Height / Bump",
+    normal: "Chỉ dùng Normal",
+    combined: "Kết hợp Height + Normal",
+  };
+  const disabled = mode === "height" ? !hasHeight
+    : mode === "normal" ? !hasNormal
+      : mode === "combined" ? !(hasHeight && hasNormal) : false;
+  return `<option value="${mode}" ${selectedMode === mode ? "selected" : ""} ${disabled ? "disabled" : ""}>${labels[mode]}</option>`;
+}
+
+function updateMaterialSurfaceMode(idx, mode) {
+  const material = studioMatState.materials[idx];
+  if (!material) return false;
+  try {
+    window.MaterialSurfaceState.setMode(material, mode, studioMatState.sharedBump || null);
+  } catch (error) {
+    showToast(error?.message || "Không thể bật mode map đã chọn.");
+    if (idx === studioMatState.activeIdx) syncActiveMaterialSurfaceControls(material);
+    return false;
+  }
+  scheduleMaterialDocumentSave(material);
+  const rowControl = document.getElementById(`matSurfaceMode_${idx}`);
+  if (rowControl) rowControl.value = material.surface.mode;
+  if (idx === studioMatState.activeIdx) {
+    syncActiveMaterialSurfaceControls(material);
+    previewMaterialIn3D(idx);
+    queueAccurateMaterialPreview(250);
+  }
+  return true;
+}
+
+function updateActiveMaterialSurfaceStrength(field, value) {
+  if (!["normal_strength", "height_amount"].includes(field)) return false;
+  const material = studioMatState.materials[studioMatState.activeIdx];
+  if (!material) return false;
+  const number = Number(value);
+  const status = document.getElementById("renderSettingsError");
+  if (!Number.isFinite(number) || number < 0 || number > 1) {
+    if (status) status.textContent = `${field === "normal_strength" ? "Normal strength" : "Height amount"} phải nằm trong khoảng 0–1.`;
+    return false;
+  }
+  try {
+    window.MaterialSurfaceState.setStrength(material, field, number, studioMatState.sharedBump || null);
+  } catch (error) {
+    if (status) status.textContent = error?.message || "Không cập nhật được thông số map bề mặt.";
+    return false;
+  }
+  scheduleMaterialDocumentSave(material);
+  syncActiveMaterialSurfaceControls(material);
+  if (mat3dSceneState.sphereMaterial) {
+    mat3dSceneState.sphereMaterial.normalScale.set(material.surface.normal_strength, material.surface.normal_strength);
+    mat3dSceneState.sphereMaterial.bumpScale = material.surface.height_amount * materialBumpDistanceMeters(material.params);
+    mat3dSceneState.sphereMaterial.needsUpdate = true;
+  }
+  syncWoodCornerRoomMaterials();
+  resetRealtimePass();
+  queueAccurateMaterialPreview(250);
+  if (status) status.textContent = "";
+  return true;
+}
+
 function syncActiveMaterialSurfaceControls(material = studioMatState.materials[studioMatState.activeIdx]) {
   const params = material?.params || {};
   const values = activeMaterialSurfaceValues();
@@ -5265,6 +5362,37 @@ function syncActiveMaterialSurfaceControls(material = studioMatState.materials[s
   mat3dSceneState.params.uvCropCenterV = values.uv_crop_center_v;
   mat3dSceneState.params.uvCropSizeU = values.uv_crop_size_u;
   mat3dSceneState.params.uvCropSizeV = values.uv_crop_size_v;
+  if (material && window.MaterialSurfaceState) {
+    try {
+      const surface = resolveMaterialSurface(material);
+      const modeControl = document.getElementById("matSurfaceMode");
+      if (modeControl) {
+        modeControl.value = surface.mode;
+        for (const option of modeControl.options) {
+          const hasHeight = surface.maps.height.available;
+          const hasNormal = surface.maps.normal.available;
+          option.disabled = option.value === "height" ? !hasHeight
+            : option.value === "normal" ? !hasNormal
+              : option.value === "combined" ? !(hasHeight && hasNormal) : false;
+        }
+      }
+      const normalControl = document.getElementById("matNormalStrength");
+      if (normalControl) {
+        normalControl.value = surface.normal_strength;
+        normalControl.disabled = !surface.maps.normal.available;
+      }
+      const heightControl = document.getElementById("matHeightAmount");
+      if (heightControl) {
+        heightControl.value = surface.height_amount;
+        heightControl.disabled = !surface.maps.height.available;
+      }
+      const rowModeControl = document.getElementById(`matSurfaceMode_${studioMatState.materials.indexOf(material)}`);
+      if (rowModeControl) rowModeControl.value = surface.mode;
+    } catch (_) {
+      // The document API reports malformed persisted surface settings; keep the
+      // remaining UV controls usable while the material error is surfaced later.
+    }
+  }
   [
     ["matTilingU", values.tiling_u],
     ["matTilingV", values.tiling_v],
@@ -5344,6 +5472,13 @@ function updateActiveMaterialBumpDistance(value) {
   }
   active.params = active.params || {};
   active.params.bump_distance_mm = distance;
+  try {
+    const surface = resolveMaterialSurface(active);
+    storeMaterialSurface(active, { ...surface, height_distance_mm: distance });
+  } catch (error) {
+    if (status) status.textContent = error?.message || "Không cập nhật được độ cao bump.";
+    return false;
+  }
   scheduleMaterialDocumentSave(active);
   resetRealtimePass();
   queueAccurateMaterialPreview(300);
@@ -5511,10 +5646,12 @@ async function applyMaterialFolderScanResult(data, { input = null, silent = fals
   // Tự động chuẩn hóa lại đường dẫn thực tế trên ô input
   if (data.folder_path && input) input.value = data.folder_path;
 
+  studioMatState.sharedBump = data.shared_bump || null;
   const mergeSaved = window.MaterialDocumentPersistence?.mergeScannedMaterials;
   studioMatState.materials = typeof mergeSaved === "function"
     ? mergeSaved(data.materials || [], data.saved_documents || [], {
       defaultBumpDistanceMm: mat3dSceneState.scenePreset === "wood_product_v1" ? 0.4 : 0.8,
+      sharedBump: studioMatState.sharedBump,
     })
     : (data.materials || []);
   if (materialPersistenceClient) {
@@ -5524,8 +5661,6 @@ async function applyMaterialFolderScanResult(data, { input = null, silent = fals
       showToast(`↩️ Đã khôi phục ${draftRecovery.restored} bản nháp vật liệu chưa kịp đồng bộ.`);
     }
   }
-  studioMatState.sharedBump = data.shared_bump || null;
-
   const badgeBump = document.getElementById("badgeSharedBump");
   const lblSharedBump = document.getElementById("lblSharedBumpName");
   if (badgeBump && lblSharedBump) {
@@ -5616,6 +5751,7 @@ function renderMaterialTable() {
 
     const noiseTarget = mat.params.noise_target || "refraction";
     const coronaModel = mat.params.corona_model || "physical";
+    const surfaceState = resolveMaterialSurface(mat);
     const sourceDirectory = mat.source?.relative_dir && mat.source.relative_dir !== "."
       ? `${mat.source.root_name || ""}/${mat.source.relative_dir}`
       : (mat.source?.root_name || "Nguồn chưa xác định");
@@ -5706,6 +5842,11 @@ function renderMaterialTable() {
               <select class="drawer-select" onchange="updateMatCoronaModel(${idx}, this.value)" aria-label="Loại vật liệu Corona">
                 <option value="physical" ${coronaModel === "physical" ? "selected" : ""}>Corona Physical</option>
                 <option value="legacy" ${coronaModel === "legacy" ? "selected" : ""}>Corona Legacy</option>
+              </select>
+            </label>
+            <label class="drawer-model-select">Kết nối Bump / Normal:
+              <select id="matSurfaceMode_${idx}" class="drawer-select" onchange="updateMaterialSurfaceMode(${idx}, this.value)" aria-label="Chế độ map bề mặt">
+                ${["flat", "height", "normal", "combined"].map(mode => surfaceModeOptionMarkup(mat, mode, surfaceState.mode)).join("")}
               </select>
             </label>
             <span class="drawer-sub" id="matCoronaModelLabel_${idx}">${coronaModel === "physical" ? "Corona Physical" : "Corona Legacy"} • IOR workflow • các thông số/cổng map sẽ được xuất theo loại vật liệu</span>
@@ -6005,8 +6146,15 @@ function updateMatParamItem(idx, key, val) {
   const ranges = { level: [0, 1], roughness: [0, 1], bump: [0, 1], ior: [0, 3] };
   const range = ranges[key];
   const num = Number.isFinite(parsed) ? (range ? Math.max(range[0], Math.min(range[1], parsed)) : parsed) : 0;
-  studioMatState.materials[idx].params[key] = num;
-  scheduleMaterialDocumentSave(studioMatState.materials[idx]);
+  const activeMaterial = studioMatState.materials[idx];
+  activeMaterial.params[key] = num;
+  if (key === "bump") {
+    try {
+      window.MaterialSurfaceState.setStrength(activeMaterial, "height_amount", num, studioMatState.sharedBump || null);
+      window.MaterialSurfaceState.setStrength(activeMaterial, "normal_strength", num, studioMatState.sharedBump || null);
+    } catch (_) {}
+  }
+  scheduleMaterialDocumentSave(activeMaterial);
   const inputIndex = { level: 0, roughness: 1, bump: 2, ior: 3 }[key];
   const row = document.getElementById(`matRow_${idx}`);
   const rowInput = row && inputIndex !== undefined ? row.querySelectorAll("input.mat-cell-num")[inputIndex] : null;
@@ -6108,6 +6256,10 @@ function applyGlobalParamsToAllMaterials() {
     m.params.roughness = rough;
     m.params.bump = bump;
     m.params.ior = ior;
+    try {
+      window.MaterialSurfaceState.setStrength(m, "height_amount", bump, studioMatState.sharedBump || null);
+      window.MaterialSurfaceState.setStrength(m, "normal_strength", bump, studioMatState.sharedBump || null);
+    } catch (_) {}
     scheduleMaterialDocumentSave(m);
   });
 
@@ -6125,6 +6277,10 @@ function previewMaterialIn3D(idx) {
   const mat = studioMatState.materials[idx];
   mat.params = mat.params || {};
   mat.params.corona_model = mat.params.corona_model || "physical";
+  const surface = resolveMaterialSurface(mat);
+  const heightAsset = surface.maps.height.enabled ? surface.maps.height.asset : null;
+  const normalAsset = surface.maps.normal.enabled ? surface.maps.normal.asset : null;
+  const noiseAsset = surface.maps.noise.enabled ? surface.maps.noise.asset : null;
   const previousTextures = new Set([
     mat3dSceneState.currentTexture,
     mat3dSceneState.currentNormalMap,
@@ -6162,6 +6318,8 @@ function previewMaterialIn3D(idx) {
   const lvlVal = Math.max(0.0, Math.min(1.0, readParam("level", 1.0)));
   const roughVal = Math.max(0.0, Math.min(1.0, readParam("roughness", 0.3)));
   const bumpVal = Math.max(0.0, Math.min(1.0, readParam("bump", 0.3)));
+  const heightAmount = surface.height_amount;
+  const normalStrength = surface.normal_strength;
   const iorVal = Math.max(0.0, Math.min(3.0, readParam("ior", 1.52)));
   const textureScale = Math.max(1.0, Math.min(3.0, readParam("texture_scale", 1.0)));
   mat3dSceneState.params.textureScale = textureScale;
@@ -6221,8 +6379,8 @@ function previewMaterialIn3D(idx) {
     mat3dSceneState.sphereMaterial.clearcoat = readParam("clearcoat", 0.0);
     mat3dSceneState.sphereMaterial.clearcoatRoughness = readParam("clearcoat_rough", 0.18);
     mat3dSceneState.sphereMaterial.ior = iorVal;
-    mat3dSceneState.sphereMaterial.bumpScale = bumpVal * materialBumpDistanceMeters(mat.params);
-    mat3dSceneState.sphereMaterial.normalScale.set(bumpVal, bumpVal);
+    mat3dSceneState.sphereMaterial.bumpScale = heightAmount * materialBumpDistanceMeters(mat.params);
+    mat3dSceneState.sphereMaterial.normalScale.set(normalStrength, normalStrength);
     mat3dSceneState.sphereMaterial.transmission = readParam("refract_amount", 0);
     mat3dSceneState.sphereMaterial.metalness = readParam("metalness", 0);
     mat3dSceneState.sphereMaterial.opacity = readParam("opacity", 1);
@@ -6243,14 +6401,14 @@ function previewMaterialIn3D(idx) {
   }
 
   // Nạp Texture Base Color bằng preview-texture tối ưu (1024px)
-  if (mat.base_color && mat.base_color.path) {
-    const previewTexUrl = `/api/material/preview-texture?path=${encodeURIComponent(mat.base_color.path)}`;
-    loadMatTextureFromUrl(previewTexUrl, mat.base_color.name, previewToken);
+  if (surface.maps.base_color.enabled && surface.maps.base_color.asset?.path) {
+    const baseAsset = surface.maps.base_color.asset;
+    const previewTexUrl = `/api/material/preview-texture?path=${encodeURIComponent(baseAsset.path)}`;
+    loadMatTextureFromUrl(previewTexUrl, baseAsset.name, previewToken);
   }
 
   // Nạp chuyên sâu Map Bump / Normal thực tế nếu có trong thư mục
-  const bumpPath = (mat.bump && mat.bump.path) ? mat.bump.path : (studioMatState.sharedBump ? studioMatState.sharedBump.path : null);
-  const bumpKind = (mat.bump && mat.bump.path) ? mat.bump.map_kind : studioMatState.sharedBump?.map_kind;
+  const bumpPath = heightAsset?.path || null;
   const texLoader = new THREE.TextureLoader();
   const configureTexture = (tex) => {
     tex.wrapS = THREE.RepeatWrapping;
@@ -6270,46 +6428,34 @@ function previewMaterialIn3D(idx) {
       if (previewToken !== mat3dSceneState.previewLoadToken) { tex.dispose(); return; }
       mat3dSceneState.currentBumpMap = configureTexture(tex);
       const material = mat3dSceneState.sphereMaterial;
-      if (bumpKind === "normal") {
-        if (!mat.normal?.path) material.normalMap = tex;
-        material.normalScale.set(bumpVal, bumpVal);
-        material.bumpMap = null;
-        if (!mat.normal?.path) material.clearcoatNormalMap = material.clearcoat > 0 ? tex : null;
-      } else {
-        material.bumpMap = tex;
-        material.bumpScale = bumpVal * materialBumpDistanceMeters(mat.params);
-        if (!mat.normal?.path) {
-          material.normalMap = null;
-          material.clearcoatNormalMap = null;
-        }
-      }
-      material.clearcoatNormalScale.set(bumpVal, bumpVal);
+      material.bumpMap = tex;
+      material.bumpScale = heightAmount * materialBumpDistanceMeters(mat.params);
       material.needsUpdate = true;
       resetRealtimePass();
     });
   } else {
     mat3dSceneState.currentBumpMap = null;
     mat3dSceneState.sphereMaterial.bumpMap = null;
-    if (!mat.normal?.path) {
-      mat3dSceneState.sphereMaterial.normalMap = null;
-      mat3dSceneState.sphereMaterial.clearcoatNormalMap = null;
-    }
   }
-  if (mat.normal?.path) {
-    texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(mat.normal.path)}`, (tex) => {
+  if (normalAsset?.path) {
+    texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(normalAsset.path)}`, (tex) => {
       if (previewToken !== mat3dSceneState.previewLoadToken) { tex.dispose(); return; }
       mat3dSceneState.currentNormalMap = configureTexture(tex);
       const material = mat3dSceneState.sphereMaterial;
       material.normalMap = tex;
-      material.normalScale.set(bumpVal, bumpVal);
+      material.normalScale.set(normalStrength, normalStrength);
       material.clearcoatNormalMap = material.clearcoat > 0 ? tex : null;
-      material.clearcoatNormalScale.set(bumpVal, bumpVal);
+      material.clearcoatNormalScale.set(normalStrength, normalStrength);
       material.needsUpdate = true;
       resetRealtimePass();
     });
+  } else {
+    mat3dSceneState.currentNormalMap = null;
+    mat3dSceneState.sphereMaterial.normalMap = null;
+    mat3dSceneState.sphereMaterial.clearcoatNormalMap = null;
   }
-  if (mat.noise && mat.noise.path) {
-    texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(mat.noise.path)}`, (tex) => {
+  if (noiseAsset?.path) {
+    texLoader.load(`/api/material/preview-texture?data_map=1&path=${encodeURIComponent(noiseAsset.path)}`, (tex) => {
       if (previewToken !== mat3dSceneState.previewLoadToken) { tex.dispose(); return; }
       mat3dSceneState.currentNoiseMap = configureTexture(tex);
       applyNoiseTargetToPreview(mat.params.noise_target || "refraction", mat.params);
