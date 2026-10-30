@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "material_id": "21386",
+  "source": "user supplied Corona Slate screenshots",
+  "completeness": "partial_observation",
+  "engine": {
+    "name": "corona_max",
+    "version": null
+  },
+  "material": {
+    "model": "CoronaPhysicalMtl",
+    "parameters": {
+      "metalness": 0.0,
+      "level": 1.0,
+      "roughness": 0.4,
+      "bump": 0.2,
+      "ior": 1.52,
+      "refraction": 0.0,
+      "opacity": 1.0,
+      "tone_mapping_enabled": false
+    },
+    "maps": {
+      "base_color": {
+        "connected": true,
+        "asset_name": "21386-render-3dsmax_BaseColor",
+        "tiling": null
+      },
+      "normal": {
+        "connected_via": "CoronaNormal.Normal",
+        "asset_name": "21386-render-3dsmax_Normal",
+        "map_channel": 1,
+        "tiling_u": 5.0,
+        "tiling_v": 5.0,
+        "blur": 1.0,
+        "filtering": "Pyramidal"
+      },
+      "bump": {
+        "connected_via": "CoronaNormal.Additional bump",
+        "asset_name": "21386-render-3dsmax_Bump",
+        "tiling": null
+      }
+    },
+    "normal_node": {
+      "gamma_override": 1.0,
+      "strength_and_channel_options": null
+    }
+  },
+  "scene": {
+    "camera": null,
+    "geometry": null,
+    "lights": null,
+    "environment": null,
+    "resolution": null,
+    "color_management": null
+  },
+  "notes": [
+    "Screenshot observations only; no .max scene or lossless render supplied.",
+    "Normal tiling 5x5 is observed only for the normal bitmap, not base color or bump.",
+    "CoronaNormal internal strength and channel flips are not visible."
+  ]
+}
