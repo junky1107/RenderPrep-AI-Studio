@@ -4,7 +4,7 @@
 
 **Goal:** Material Studio tạo ảnh chân thực và có chế độ render Corona native được kiểm chứng với scene Corona tham chiếu; không đánh đồng ảnh gần giống với ảnh khớp reference.
 
-**Architecture:** Giữ WebGL để tương tác, Cycles cho render độc lập. Chuẩn hóa snapshot vật liệu/cảnh và bổ sung adapter Corona qua 3ds Max cho chế độ khớp reference. Dùng hàng đợi hiện có; mỗi kết quả công bố engine, phiên bản và cấu hình thực tế.
+**Architecture:** Giữ WebGL để tương tác, Cycles cho render độc lập. Chuẩn hóa snapshot vật liệu/cảnh và bổ sung adapter Corona qua 3ds Max cho render final. Preview tự động vẫn dùng WebGL/Cycles để không xếp hàng CPU render mỗi lần người dùng kéo thông số. Dùng hàng đợi hiện có; mỗi kết quả công bố engine, phiên bản và cấu hình thực tế.
 
 **Tech Stack:** Python, JavaScript/Three.js, Blender/Cycles, 3ds Max/MAXScript, Corona, SQLite queue hiện có.
 
@@ -33,7 +33,7 @@
 - Không sửa texture nguồn, không đổi ngầm tài liệu vật liệu cũ; migration phải tái tạo trạng thái cũ.
 - Không bù sai lệch bằng giảm Level/exposure toàn thư viện; không coi tăng samples là sửa shader.
 - Không tự mua/cài phần mềm trả phí, không gửi scene/texture sang máy khác. Adapter đầu tiên chạy local; remote rendering là phạm vi riêng.
-- Job chọn Corona phải chạy Corona hoặc báo thiếu khả năng; tuyệt đối không âm thầm fallback sang Cycles.
+- Job chọn Corona phải chạy Corona hoặc báo thiếu khả năng; tuyệt đối không âm thầm fallback sang Cycles. Chế độ Corona áp dụng cho render final do người dùng bấm; preview tương tác vẫn là WebGL/Cycles.
 - Khóa phiên bản scene, engine, map hash và snapshot cho mỗi lần đối chứng. Không suy ra tiling mọi map bằng 5 chỉ từ ảnh normal.
 - Chỉ chạy script do app sinh với dữ liệu đã escape/validate; không thực thi MAXScript tùy ý từ input. Giới hạn đường dẫn, kích thước, thời gian chạy; hủy chỉ process do job sở hữu.
 - Giữ ảnh/reference riêng trong outputs hoặc thư mục dữ liệu bỏ qua Git; commit fixture metadata không chứa đường dẫn cá nhân.
@@ -91,21 +91,21 @@ Ruling: Display-transform differences are recorded in both manifests but do not 
 
 **Interfaces:** `probe_corona_runtime() -> dict` trả executable/version/status/reason; `render_corona(snapshot: dict, progress: Callable, cancel_event: threading.Event) -> dict`, tương thích callback renderer của queue hiện có. Snapshot có `engine=corona_max|cycles`, `reference_scene_id` ánh xạ tới scene local đã đăng ký.
 
-- [ ] Viết failing tests bằng fake process cho success, missing runtime/license, missing map, timeout, cancel, crash, output cũ, đường dẫn ngoài job root; run `python -m unittest discover -s tests -p test_corona_render_backend.py -v`.
+- [x] Viết fake-process tests cho success, missing runtime/license, missing map, timeout, cancel, crash, output thiếu, đường dẫn ngoài job root và Unicode; chạy `python -m unittest discover -s tests -p test_corona_render_backend.py -v`.
 - [ ] Thực hiện smoke spike trên runtime Max/Corona được cài hợp lệ để chốt launcher/API theo phiên bản thực, lưu command và kết quả. Không có runtime thì giữ integration gate pending, không đánh dấu hỗ trợ native hoàn tất.
-- [ ] Implement adapter: copy scene vào job workspace, giữ nguyên camera/lights/units/color pipeline, cập nhật đúng vật liệu đích theo ID, launch process arguments không shell interpolation; xác nhận property set bằng đọc lại, output tồn tại/mở được/kích thước đúng và có job manifest mới.
-- [ ] Dùng queue existing, CPU execution cho Corona, không khóa scheduler GPU vô ích; progress chỉ dựa log/state thực. Hủy process tree thuộc job và cleanup file tạm theo đường dẫn đã xác thực.
+- [x] Implement adapter cho scene studio đã đăng ký: chép texture vào job workspace, đặt meter units/camera/area lights, nối Physical material và map UV, launch process arguments không shell interpolation; script đọc lại các property trọng yếu và worker xác minh output/manifest. Ánh sáng đang được ánh xạ từ watt sang lumen xấp xỉ; chưa coi là cùng lighting với scene Corona bên ngoài.
+- [x] Dùng queue existing, CPU execution cho Corona, không khóa scheduler GPU vô ích; progress dựa log/state, hủy process tree thuộc job và cleanup workspace đã xác thực.
 - [ ] Native integration: cùng scene render trực tiếp và qua app; không lệch effective material/scene settings. License errors fail rõ ràng, không fallback.
-- [ ] Chạy unit tests và smoke integration; review và commit task.
+- [ ] Chạy host-dependent native smoke tests, review và commit task; mock tests không đủ để đánh dấu Corona native hoàn tất.
 
 ## Task 5: Preview trung thực và hiệu chuẩn Cycles
 
 **Files:** modify `app/static/app.js`, `app/static/index.html`, `app/material_render_settings.py`, `app/static/studio/scene-presets.json`, `app/cycles_render_worker.py`; create `tests/test_render_engine_selection.py`; extend `tests/test_material_render_settings_flow.py`, `tools/render_quality_comparison.py`.
 
-**Interfaces:** UI chọn engine đưa vào immutable job snapshot; preview settled gọi cùng backend/snapshot với final, chỉ đổi sampling/resolution công khai. Raster hiển thị nhãn xem nhanh.
+**Interfaces:** UI chọn engine đưa vào immutable job snapshot cho render final. Preview settled tiếp tục dùng WebGL/Cycles và được ghi nhãn là xem nhanh.
 
-- [ ] Viết fail test đổi vật liệu khi preview cũ đang chạy không cho ảnh cũ ghi đè; engine không khả dụng báo đúng lý do; preview/final cùng map/UV/light/color snapshots.
-- [ ] Implement lựa chọn engine và provenance; Corona preview là snapshot sau tương tác, không giả định realtime ngang WebGL. Không thay source texture bằng ảnh AI.
+- [ ] Viết fail test đổi vật liệu khi preview cũ đang chạy không cho ảnh cũ ghi đè; kiểm tra preview/final cùng material map/UV/light/color snapshot theo giới hạn từng engine.
+- [x] Implement lựa chọn engine final, preflight availability, không fallback và metadata provenance; preview tương tác vẫn là WebGL/Cycles. Không thay source texture bằng ảnh AI.
 - [ ] Render ablation 21386: flat, height-only, normal-only, combined; giữ camera/lights/roughness/UV cố định. Chỉ thay một nhóm biến mỗi lần, ghi ảnh/manifest và nhận định.
 - [ ] So sánh color management trên thẻ xám/ramp trước vật liệu; không gọi Standard của Blender là tương đương Corona chỉ theo tên. Chọn cấu hình từ phép đo, không sửa màu texture để bù.
 - [ ] Thử thêm 21387 và 21006 khi có reference; chỉ thêm profile Cycles có version nếu tốt lên nhất quán, không thay preset cũ âm thầm. Cycles không đạt thì native vẫn là đường Corona reference.

@@ -3583,6 +3583,8 @@ function restoreMaterialPreviewGpuResources() {
 
 let activeMaterialRenderJobId = null;
 let materialRenderSettingsMode = "single";
+let activeMaterialRenderEngine = "cycles";
+let materialRenderEngineAvailability = null;
 const materialCyclesPreviewState = {
   sessionId: (() => {
     if (window.crypto?.getRandomValues) {
@@ -3897,11 +3899,7 @@ function openMaterialRenderSettings(mode = "single") {
   const selectedCount = studioMatState.materials.filter(material => material.selected).length;
   materialRenderSettingsMode = mode === "batch" ? "batch" : "single";
   row.hidden = false;
-  if (title) {
-    title.textContent = materialRenderSettingsMode === "batch"
-      ? `Render hàng loạt • ${selectedCount} vật liệu đang chọn • Cycles GPU`
-      : "Render vật liệu đang xem • Cycles GPU";
-  }
+  updateMaterialRenderSettingsHeading();
   if (start) {
     start.textContent = materialRenderSettingsMode === "batch" ? `Render ${selectedCount} vật liệu` : "Render vật liệu";
     start.disabled = materialRenderSettingsMode === "batch" && selectedCount === 0;
@@ -3909,9 +3907,77 @@ function openMaterialRenderSettings(mode = "single") {
   const results = document.getElementById("materialRenderResultSummary");
   if (results) results.style.display = "none";
   updateMaterialRenderAspectControls();
+  void refreshMaterialRenderEngines();
   if (materialRenderSettingsMode === "batch") {
     requestAnimationFrame(() => row.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
+}
+
+function updateMaterialRenderSettingsHeading() {
+  const title = document.getElementById("vpRenderSettingsTitle");
+  const selectedCount = studioMatState.materials.filter(material => material.selected).length;
+  const engineLabel = activeMaterialRenderEngine === "corona_max" ? "Corona CPU • 3ds Max" : "Cycles • local";
+  if (title) {
+    title.textContent = materialRenderSettingsMode === "batch"
+      ? `Render hàng loạt • ${selectedCount} vật liệu • ${engineLabel}`
+      : `Render vật liệu đang xem • ${engineLabel}`;
+  }
+}
+
+async function refreshMaterialRenderEngines() {
+  const status = document.getElementById("materialRenderEngineStatus");
+  const select = document.getElementById("selMaterialRenderEngine");
+  if (!status || !select) return;
+  status.textContent = "Đang kiểm tra Blender và Corona trên máy này…";
+  try {
+    const response = await fetch("/api/material/render-engines", { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+    materialRenderEngineAvailability = data.engines || {};
+    const corona = materialRenderEngineAvailability.corona_max || {};
+    const option = select.querySelector('option[value="corona_max"]');
+    if (option) option.disabled = corona.available !== true;
+    if (select.value === "corona_max" && corona.available !== true) select.value = "cycles";
+    onMaterialRenderEngineChanged();
+  } catch (error) {
+    materialRenderEngineAvailability = null;
+    const option = select.querySelector('option[value="corona_max"]');
+    if (option) option.disabled = true;
+    status.textContent = `Chưa kiểm tra được Corona: ${error.message || error}`;
+  }
+}
+
+function onMaterialRenderEngineChanged() {
+  const select = document.getElementById("selMaterialRenderEngine");
+  if (!select) return;
+  activeMaterialRenderEngine = select.value === "corona_max" ? "corona_max" : "cycles";
+  const corona = materialRenderEngineAvailability?.corona_max || {};
+  const status = document.getElementById("materialRenderEngineStatus");
+  if (status) {
+    status.textContent = activeMaterialRenderEngine === "corona_max"
+      ? "Corona chạy local qua 3ds Max Batch trên CPU. Tone mapping tắt; app sẽ báo rõ nếu thiếu plugin hoặc license."
+      : "Cycles chạy local; các điều khiển màu ảnh bên dưới áp dụng cho Cycles.";
+    if (activeMaterialRenderEngine === "corona_max" && corona.available === false) {
+      status.textContent = corona.reason || "Chưa tìm thấy 3ds Max và Corona trên máy này.";
+    }
+  }
+  const sampleLabel = document.getElementById("lblRenderSampleCount");
+  const sampleSelect = document.getElementById("selCyclesSamples");
+  if (sampleLabel) sampleLabel.firstChild.textContent = activeMaterialRenderEngine === "corona_max" ? "Pass limit" : "Mẫu";
+  if (sampleSelect) {
+    for (const option of sampleSelect.options) {
+      const value = option.value;
+      option.textContent = activeMaterialRenderEngine === "corona_max" ? `${value} pass` : `${value} spp`;
+    }
+    sampleSelect.setAttribute("aria-label", activeMaterialRenderEngine === "corona_max" ? "Giới hạn pass Corona" : "Số mẫu Cycles");
+  }
+  const outputDepth = document.getElementById("lblCyclesOutputDepth");
+  if (outputDepth) outputDepth.hidden = activeMaterialRenderEngine === "corona_max";
+  for (const id of ["renderExposure", "renderViewTransform", "renderLook"]) {
+    const control = document.getElementById(id);
+    if (control) control.disabled = activeMaterialRenderEngine === "corona_max";
+  }
+  updateMaterialRenderSettingsHeading();
 }
 
 function closeMaterialRenderSettings() {
@@ -4049,14 +4115,29 @@ function updateMaterialRenderProgress(job, isBatch, materialCount = 1) {
       : "";
     detailLabel.textContent = `${Math.min(completed, total)}/${total} đã xong${currentName ? ` • đang render ${currentName}${itemPercent}` : ""}`;
   } else if (Number(progress.samples_total) > 0) {
-    detailLabel.textContent = `Sample ${Number(progress.samples) || 0}/${Number(progress.samples_total)} • Cycles GPU`;
+    detailLabel.textContent = activeMaterialRenderEngine === "corona_max"
+      ? `Pass ${Number(progress.samples) || 0}/${Number(progress.samples_total)} • Corona CPU`
+      : `Sample ${Number(progress.samples) || 0}/${Number(progress.samples_total)} • Cycles`;
   } else {
-    detailLabel.textContent = job?.message || (status === "queued" ? "Đang chờ GPU..." : "Đang chuẩn bị render...");
+    const waitingMessage = activeMaterialRenderEngine === "corona_max" ? "Đang chờ 3ds Max Batch/Corona trên CPU..." : "Đang chờ GPU render Cycles...";
+    detailLabel.textContent = job?.message || (status === "queued" ? waitingMessage : "Đang chuẩn bị render...");
   }
 }
 
 async function executeMaterialRender(mode, settings, materials) {
   const isBatch = mode === "batch";
+  const engine = document.getElementById("selMaterialRenderEngine")?.value === "corona_max" ? "corona_max" : "cycles";
+  activeMaterialRenderEngine = engine;
+  if (engine === "corona_max" && materialRenderEngineAvailability?.corona_max?.available !== true) {
+    const reason = materialRenderEngineAvailability?.corona_max?.reason || "Chưa xác nhận được 3ds Max và Corona trên máy này.";
+    showToast(`⚠️ ${reason}`);
+    return;
+  }
+  if (engine === "corona_max" && (mat3dSceneState.activeModelType || "sphere") !== "sphere") {
+    showToast("⚠️ Corona hiện hỗ trợ mẫu quả cầu. Chuyển mẫu sang Quả cầu rồi render lại.");
+    return;
+  }
+  const engineLabel = engine === "corona_max" ? "Corona qua 3ds Max Batch (CPU)" : "Blender Cycles local";
   if (materialPersistenceClient) await materialPersistenceClient.flushAll();
   const material = materials[0];
   const renderMaterials = materials.map(source => {
@@ -4086,8 +4167,8 @@ async function executeMaterialRender(mode, settings, materials) {
   if (startButton) startButton.disabled = true;
   if (batchButton) batchButton.disabled = true;
   if (loaderText) loaderText.textContent = isBatch
-    ? `Đang xếp hàng ${materials.length} vật liệu • ${width}×${height} • ${samples} spp...`
-    : `Đang tạo job Cycles ${width}×${height} • ${samples} spp...`;
+    ? `Đang xếp hàng ${materials.length} vật liệu • ${width}×${height} • ${engine === "corona_max" ? `${samples} pass` : `${samples} spp`}...`
+    : `Đang tạo job ${engineLabel} ${width}×${height}...`;
   if (loader) {
     loader.classList.add("is-rendering");
     loader.style.display = "flex";
@@ -4098,8 +4179,8 @@ async function executeMaterialRender(mode, settings, materials) {
     cancelButton.disabled = false;
   }
   showToast(isBatch
-    ? `✨ Đang render tuần tự ${materials.length} vật liệu bằng Blender Cycles GPU.`
-    : "✨ Đang render bằng Blender Cycles GPU. Thời gian phụ thuộc độ phân giải và số mẫu.");
+    ? `✨ Đang render tuần tự ${materials.length} vật liệu bằng ${engineLabel}.`
+    : `✨ Đang render bằng ${engineLabel}.`);
   try {
     const idempotencyKey = window.crypto?.randomUUID
       ? window.crypto.randomUUID()
@@ -4109,6 +4190,8 @@ async function executeMaterialRender(mode, settings, materials) {
       headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
       body: JSON.stringify({
         ...(isBatch ? { materials: renderMaterials } : { material: renderMaterials[0] }),
+        engine,
+        ...(engine === "corona_max" ? { reference_scene_id: "studio-generated-v1" } : {}),
         preview_model: mat3dSceneState.activeModelType || "sphere",
         scene_preset: mat3dSceneState.scenePreset || "wood_product_v1",
         width,
@@ -4135,7 +4218,7 @@ async function executeMaterialRender(mode, settings, materials) {
         const count = isBatch && progress?.total
           ? ` • ${progress.completed || 0}/${progress.total} hoàn tất${progress.failed ? `, ${progress.failed} lỗi` : ""}`
           : "";
-        loaderText.textContent = `${job.message || `Cycles: ${job.stage || job.status}...`}${count}`;
+      loaderText.textContent = `${job.message || `${engineLabel}: ${job.stage || job.status}...`}${count}`;
       }
       await new Promise(resolve => setTimeout(resolve, 900));
       const statusResponse = await fetch(`/api/material/render-jobs/${encodeURIComponent(job.id)}`, { cache: "no-store" });
@@ -4179,9 +4262,9 @@ async function executeMaterialRender(mode, settings, materials) {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      const device = data.device_name || data.device || "Cycles";
+      const device = data.engine_label || data.device_name || data.device || (engine === "corona_max" ? "Corona" : "Cycles");
       const warning = Array.isArray(data.warnings) && data.warnings.length ? ` • ${data.warnings.join(" ")}` : "";
-      showToast(`✅ Cycles hoàn tất ${data.width}×${data.height} • ${data.samples} spp • ${device}${warning}`);
+      showToast(`✅ ${device} hoàn tất ${data.width}×${data.height} • ${engine === "corona_max" ? `${data.samples} pass` : `${data.samples} spp`}${warning}`);
     }
   } catch (error) {
     if (activeMaterialRenderJobId && !terminal) {

@@ -4244,7 +4244,8 @@ body {
 }
 
 .vp-render-settings-row[hidden],
-.vp-render-custom-size[hidden] {
+.vp-render-custom-size[hidden],
+.vp-render-setting[hidden] {
   display: none !important;
 }
 
@@ -4255,6 +4256,18 @@ body {
   justify-content: space-between;
   color: #e2e8f0;
   font-size: 11px;
+}
+
+.vp-render-engine-status {
+  flex: 1 1 100%;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 2px 4px 6px;
+}
+
+.vp-render-engine-status:empty {
+  display: none;
 }
 
 .vp-render-advanced {

@@ -126,7 +126,9 @@ Hệ thống cho phép đưa vào 1 ảnh gốc (hoặc hàng loạt ảnh) và 
 ## Studio Vật Liệu 3D
 
 - Tab Studio có raster preview và progressive GPU path tracing để soi vật liệu khi chỉnh. Path tracing hội tụ dần trong lúc camera và thông số đứng yên; đây là preview tương tác, không phải Corona Realtime.
-- Nút **Render thực tế** gửi scene sang Blender 4.5.14/Cycles GPU, theo dõi job, hỗ trợ hủy và tải PNG khi hoàn tất. Đây là render path tracing thật; ánh sáng/đường truyền khác Corona nên ảnh không được bảo đảm khớp pixel với Corona.
+- Nút **Render thực tế** hỗ trợ hai engine final: Blender 4.5.14/Cycles local và Corona native qua 3ds Max Batch. Job lưu engine đã chọn, có theo dõi tiến độ, hủy và tải ảnh khi hoàn tất; Corona không tự chuyển sang Cycles nếu thiếu runtime hoặc license.
+- Corona chỉ chạy khi preflight tìm thấy `3dsmaxbatch.exe` và plugin Corona; engine này hiện dành cho render final bấm thủ công, còn preview tương tác vẫn chạy WebGL/Cycles. Ứng dụng không kèm 3ds Max, Corona hoặc license. Corona tone mapping được tắt theo yêu cầu.
+- Scene Corona hiện được dựng từ preset studio của ứng dụng và chỉ hỗ trợ quả cầu. Chuyển đổi cường độ đèn từ Cycles sang Corona còn xấp xỉ; chưa chứng nhận ảnh khớp scene `.max` bên ngoài cho tới khi chạy đối chứng trong đúng phiên bản Max/Corona với scene và map tham chiếu.
 - Mỗi vật liệu lưu riêng Base Color, Bump/Height, Normal, Noise, Level, Roughness, Bump, IOR và scale vân 1.0x–3.0x bước 0.1. Người dùng xác nhận 2x là vân lớn gấp đôi. Noise mặc định nối Refraction Amount và có thể chọn cổng khác.
 - Tài liệu vật liệu và job được lưu bền trong `data/`; portable path bên trong gói được phân giải theo thư mục đang chạy. Gói exporter có adapter Corona Physical/Legacy, V-Ray, SketchUp và hướng dẫn nhập PBR cho D5; script native cần được xác nhận trong đúng phiên bản host/plugin. D5 manifest chỉ là hướng dẫn map, không phải `.d5mat` native.
 - Đã thử Cycles GPU trên RTX 3050 6 GB, gồm render 4K kiểm tra ổn định ở sample thấp. Kết quả này chưa chứng nhận tốc độ realtime hay chất lượng final ở 4K nhiều sample trên mọi GPU 6 GB.

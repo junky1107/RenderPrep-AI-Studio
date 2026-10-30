@@ -44,12 +44,19 @@ from app.processor import (
 from app.material_renderer import (
     render_material_cycles,
     render_material_batch_cycles,
+    find_blender_executable,
     material_preview_output_path,
     MATERIAL_PREVIEW_DIR,
     MaterialRenderCancelled,
     MaterialRenderError,
     RENDER_OUTPUT_DIR,
     MAX_BATCH_RENDER_ITEMS,
+)
+from app.material_render_backend import probe_corona_runtime
+from app.corona_render_worker import (
+    CoronaRenderCancelled,
+    render_corona,
+    render_corona_batch,
 )
 from app.material_render_jobs import (
     IdempotencyConflict,
@@ -973,6 +980,21 @@ async def keep_material_studio_local(request: Request, call_next):
 def _render_material_snapshot(snapshot: Dict[str, Any], progress_callback, cancel_event):
     if cancel_event.is_set():
         raise RenderJobCancelled("Render đã được hủy trước khi chạy.")
+    engine = snapshot.get("engine", "cycles")
+    if engine not in {"cycles", "corona_max"}:
+        raise MaterialRenderError("Render engine không hợp lệ.", 422)
+    if engine == "corona_max":
+        if snapshot.get("kind") == "preview":
+            raise MaterialRenderError("Preview tự động hiện chỉ dùng Cycles; hãy chọn Corona cho render ảnh final.", 422)
+        release_upscaler_model()
+        if cancel_event.is_set():
+            raise RenderJobCancelled("Render Corona đã bị hủy trong lúc chuẩn bị.")
+        try:
+            if snapshot.get("kind") == "batch":
+                return render_corona_batch(snapshot, progress_callback, cancel_event)
+            return render_corona(snapshot, progress_callback, cancel_event)
+        except CoronaRenderCancelled as exc:
+            raise RenderJobCancelled(str(exc)) from exc
     try:
         with gpu_scheduler.acquire("material", cancel_event=cancel_event):
             release_upscaler_model()
@@ -1118,6 +1140,17 @@ def _public_render_job(job: Dict[str, Any]) -> Dict[str, Any]:
 def _normalized_render_settings_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Validate and freeze scene controls before storing a render job."""
     result = dict(payload)
+    engine = result.get("engine", "cycles")
+    if engine not in {"cycles", "corona_max"}:
+        raise HTTPException(status_code=422, detail="Render engine không hợp lệ.")
+    result["engine"] = engine
+    if engine == "corona_max":
+        reference_scene_id = result.get("reference_scene_id", "studio-generated-v1")
+        if reference_scene_id != "studio-generated-v1":
+            raise HTTPException(status_code=422, detail="Scene Corona chưa được đăng ký.")
+        result["reference_scene_id"] = reference_scene_id
+    else:
+        result.pop("reference_scene_id", None)
     raw = result.get("render_settings")
     if raw is None:
         return result
@@ -1127,6 +1160,27 @@ def _normalized_render_settings_payload(payload: Dict[str, Any]) -> Dict[str, An
     except RenderSettingsError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
+
+
+@app.get("/api/material/render-engines")
+def api_material_render_engines(request: Request):
+    """Report local engine availability without exposing installation paths."""
+    _require_local_same_origin(request)
+    corona = probe_corona_runtime()
+    cycles_available = find_blender_executable() is not None
+    return {
+        "engines": {
+            "cycles": {
+                "available": cycles_available,
+                "status": "ready" if cycles_available else "missing_blender",
+                "reason": "Blender Cycles portable" if cycles_available else "Không tìm thấy Blender portable.",
+            },
+            "corona_max": {
+                key: corona.get(key)
+                for key in ("engine", "available", "status", "reason", "max_version", "corona_version", "license")
+            },
+        }
+    }
 
 
 @app.post("/api/material/render-jobs")

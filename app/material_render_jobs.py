@@ -155,6 +155,11 @@ class MaterialRenderJobManager:
             if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_KEY.fullmatch(idempotency_key):
                 raise RenderJobError("Idempotency key không hợp lệ.")
         request_hash = hashlib.sha256(request_json.encode("utf-8")).hexdigest()
+        queued_message = (
+            "Đang chờ 3ds Max Batch/Corona trên CPU."
+            if snapshot.get("engine", "cycles") == "corona_max"
+            else "Đang chờ GPU render Cycles."
+        )
         now = self._now()
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -172,8 +177,8 @@ class MaterialRenderJobManager:
             connection.execute(
                 "INSERT INTO material_render_jobs "
                 "(id, status, stage, message, request_json, request_hash, idempotency_key, version, created_at, updated_at) "
-                "VALUES (?, 'queued', 'queued', 'Đang chờ GPU render.', ?, ?, ?, 1, ?, ?)",
-                (job_id, request_json, request_hash, idempotency_key, now, now),
+                "VALUES (?, 'queued', 'queued', ?, ?, ?, ?, 1, ?, ?)",
+                (job_id, queued_message, request_json, request_hash, idempotency_key, now, now),
             )
             connection.commit()
         self._queue.put(job_id)
@@ -291,11 +296,25 @@ class MaterialRenderJobManager:
             try:
                 with closing(self._connect()) as connection:
                     connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT request_json FROM material_render_jobs WHERE id = ? AND status = 'queued'",
+                        (job_id,),
+                    ).fetchone()
+                    if row is None:
+                        connection.rollback()
+                        self._cancel_events.pop(job_id, None)
+                        return False
+                    snapshot = json.loads(row["request_json"])
+                    engine_message = (
+                        "Đang chuẩn bị 3ds Max Batch/Corona trên CPU."
+                        if snapshot.get("engine", "cycles") == "corona_max"
+                        else "Đang chuẩn bị vật liệu và ưu tiên GPU cho Cycles."
+                    )
                     cursor = connection.execute(
                         "UPDATE material_render_jobs SET status = 'preparing', stage = 'preparing', "
                         "message = ?, error = NULL, result_json = NULL, version = version + 1, updated_at = ? "
                         "WHERE id = ? AND status = 'queued'",
-                        ("Đang chuẩn bị vật liệu và ưu tiên tài nguyên GPU cho Cycles.", self._now(), job_id),
+                        (engine_message, self._now(), job_id),
                     )
                     connection.commit()
             except Exception:
@@ -313,7 +332,7 @@ class MaterialRenderJobManager:
             stage = "rendering"
         message = update.get("message") if isinstance(update, dict) else None
         if not isinstance(message, str) or not message.strip():
-            message = "Cycles đang tính toán ảnh." if stage == "rendering" else f"Đang {stage}."
+            message = "Renderer đang tính toán ảnh." if stage == "rendering" else f"Đang {stage}."
         current = self.get(job_id)
         if current and current["status"] == "cancelling":
             return

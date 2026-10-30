@@ -64,6 +64,22 @@ class MaterialRenderJobTests(unittest.TestCase):
         finally:
             restored.shutdown()
 
+    def test_queued_engine_message_names_the_actual_renderer_and_device(self):
+        manager = MaterialRenderJobManager(
+            self.database,
+            renderer=lambda *_: {"success": True},
+            auto_start=False,
+        )
+        try:
+            cycles = manager.submit({"engine": "cycles", "material": {"id": "cycles"}})
+            corona = manager.submit({"engine": "corona_max", "material": {"id": "corona"}})
+            self.assertIn("GPU", cycles["message"])
+            self.assertIn("Corona", corona["message"])
+            self.assertIn("CPU", corona["message"])
+            self.assertNotIn("GPU", corona["message"])
+        finally:
+            manager.shutdown()
+
     def test_cancel_signals_running_worker_and_never_exposes_partial_result(self):
         started = threading.Event()
 

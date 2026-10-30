@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261018.3">
+  <link rel="stylesheet" href="/static/style.css?v=20261030.4">
 </head>
 <body>
   <!-- Màn hình khởi tạo tài nguyên AI khi mới mở máy chủ (Inline CSS chống vỡ layout do cache trình duyệt) -->
@@ -1429,6 +1429,13 @@
                 <strong id="vpRenderSettingsTitle">Render vật liệu đang xem • Cycles GPU</strong>
                 <button type="button" class="vp-render-close" onclick="closeMaterialRenderSettings()" aria-label="Đóng cài đặt render">×</button>
               </div>
+              <label class="vp-render-setting">Engine render final
+                <select id="selMaterialRenderEngine" class="vp-render-select" aria-label="Engine render final" onchange="onMaterialRenderEngineChanged()">
+                  <option value="cycles" selected>Cycles • local</option>
+                  <option value="corona_max" disabled>Corona • 3ds Max</option>
+                </select>
+              </label>
+              <div class="vp-render-engine-status" id="materialRenderEngineStatus" role="status" aria-live="polite">Đang kiểm tra engine render…</div>
               <label class="vp-render-setting">Độ phân giải
                 <select id="selCyclesResolution" class="vp-render-select" aria-label="Độ phân giải cạnh dài">
                   <option value="1024">1K</option>
@@ -1451,7 +1458,7 @@
                 <label>Rộng <input type="number" id="inpCyclesWidth" min="256" max="4096" step="1" value="2048"></label>
                 <label>Cao <input type="number" id="inpCyclesHeight" min="256" max="4096" step="1" value="2048"></label>
               </div>
-              <label class="vp-render-setting">Mẫu
+              <label class="vp-render-setting" id="lblRenderSampleCount">Mẫu
                 <select id="selCyclesSamples" class="vp-render-select" aria-label="Số mẫu Cycles">
                   <option value="64">64 spp</option>
                   <option value="128">128 spp</option>
@@ -1460,7 +1467,7 @@
                   <option value="1024">1024 spp</option>
                 </select>
               </label>
-              <label class="vp-render-setting">Độ sâu ảnh
+              <label class="vp-render-setting" id="lblCyclesOutputDepth">Độ sâu ảnh
                 <select id="selCyclesOutputDepth" class="vp-render-select" aria-label="Độ sâu màu ảnh kết xuất">
                   <option value="8">8-bit • xem/chia sẻ</option>
                   <option value="16" selected>16-bit • hậu kỳ</option>
@@ -1816,6 +1823,6 @@
   <script src="/static/studio/render-settings.js?v=20261021.2"></script>
   <script src="/static/studio/material-uv-mapping.js?v=20261021.3"></script>
   <script src="/static/studio/material-folder-upload.js?v=20261021.1"></script>
-  <script src="/static/app.js?v=20261030.1"></script>
+  <script src="/static/app.js?v=20261030.2"></script>
 </body>
 </html>
