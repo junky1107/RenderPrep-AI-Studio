@@ -6,14 +6,14 @@
   IgnorableNamespaces="uap rescap">
 
   <Identity
-    Name="RenderPrepAIStudio"
-    Publisher="CN=RenderPrepAIStudio"
+    Name="Mikan888.RenderPrepAIStudio"
+    Publisher="CN=FEE1924B-DC60-4264-9EB7-4A6B1C6430D8"
     Version="1.0.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>RenderPrep AI Studio</DisplayName>
-    <PublisherDisplayName>RenderPrep AI Studio</PublisherDisplayName>
+    <PublisherDisplayName>Mikan 888</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

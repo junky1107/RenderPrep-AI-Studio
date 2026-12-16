@@ -6,6 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("RenderPrep AI Studio")]
 [assembly: AssemblyDescription("Offline 4K/8K AI Upscaler, Smart Eraser & 3D Material Studio")]
+[assembly: AssemblyCompany("Mikan 888")]
 [assembly: AssemblyProduct("RenderPrep AI Studio")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]

@@ -44,6 +44,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("RenderPrep AI Studio")]
 [assembly: AssemblyDescription("Offline 4K/8K AI Upscaler, Smart Eraser & 3D Material Studio")]
+[assembly: AssemblyCompany("Mikan 888")]
 [assembly: AssemblyProduct("RenderPrep AI Studio")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
@@ -209,7 +210,13 @@ def compile_native_exe(out_exe: Path, ico_path: Path) -> None:
     print(f"Compiled native launcher: {out_exe} ({out_exe.stat().st_size} bytes)", flush=True)
 
 
-def write_appx_manifest(dest: Path, identity_name: str, publisher: str, version: str) -> None:
+def write_appx_manifest(
+    dest: Path,
+    identity_name: str,
+    publisher: str,
+    publisher_display_name: str,
+    version: str,
+) -> None:
     manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -225,7 +232,7 @@ def write_appx_manifest(dest: Path, identity_name: str, publisher: str, version:
 
   <Properties>
     <DisplayName>RenderPrep AI Studio</DisplayName>
-    <PublisherDisplayName>RenderPrep AI Studio</PublisherDisplayName>
+    <PublisherDisplayName>{publisher_display_name}</PublisherDisplayName>
     <Logo>Assets\\StoreLogo.png</Logo>
   </Properties>
 
@@ -267,7 +274,7 @@ def _ignore_pycache(_dir, names):
     return [n for n in names if n == "__pycache__" or n.endswith(".pyc")]
 
 
-def build_msix(identity_name: str, publisher: str, version: str) -> Path:
+def build_msix(identity_name: str, publisher: str, publisher_display_name: str, version: str) -> Path:
     PACKAGING_DIR.mkdir(parents=True, exist_ok=True)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -288,8 +295,8 @@ def build_msix(identity_name: str, publisher: str, version: str) -> Path:
         shutil.rmtree(BUILD_STAGE)
     BUILD_STAGE.mkdir(parents=True)
 
-    write_appx_manifest(BUILD_STAGE / "AppxManifest.xml", identity_name, publisher, version)
-    write_appx_manifest(PACKAGING_DIR / "AppxManifest.xml", identity_name, publisher, version)
+    write_appx_manifest(BUILD_STAGE / "AppxManifest.xml", identity_name, publisher, publisher_display_name, version)
+    write_appx_manifest(PACKAGING_DIR / "AppxManifest.xml", identity_name, publisher, publisher_display_name, version)
     shutil.copytree(assets_src, BUILD_STAGE / "Assets")
     shutil.copy2(exe_src, BUILD_STAGE / "RenderPrepAIStudio.exe")
     shutil.copy2(REPO_ROOT / "THIRD_PARTY_NOTICES.txt", BUILD_STAGE / "THIRD_PARTY_NOTICES.txt")
@@ -321,8 +328,9 @@ def build_msix(identity_name: str, publisher: str, version: str) -> Path:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--identity-name", default="RenderPrepAIStudio")
-    parser.add_argument("--publisher", default="CN=RenderPrepAIStudio")
+    parser.add_argument("--identity-name", default="Mikan888.RenderPrepAIStudio")
+    parser.add_argument("--publisher", default="CN=FEE1924B-DC60-4264-9EB7-4A6B1C6430D8")
+    parser.add_argument("--publisher-display-name", default="Mikan 888")
     parser.add_argument("--version", default="1.0.0.0")
     args = parser.parse_args()
-    build_msix(args.identity_name, args.publisher, args.version)
+    build_msix(args.identity_name, args.publisher, args.publisher_display_name, args.version)
