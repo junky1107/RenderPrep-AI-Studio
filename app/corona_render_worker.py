@@ -210,7 +210,7 @@ def _app_to_max_point(point: Any, label: str) -> list[float]:
 def _camera_from_snapshot(snapshot: dict, scene_spec: dict, aspect: float) -> tuple[list[float], list[float], float]:
     """Convert the app's vertical FOV to classic 3ds Max's horizontal FOV."""
     raw = snapshot.get("camera_state")
-    if raw is None:
+    if raw is None or scene_spec.get("camera", {}).get("locked") is True:
         camera = scene_spec["camera"]
         vertical_fov = float(camera["fov"])
         horizontal_fov = math.degrees(2.0 * math.atan(math.tan(math.radians(vertical_fov) / 2.0) * aspect))

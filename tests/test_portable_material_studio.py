@@ -76,7 +76,14 @@ class PortableMaterialStudioTests(unittest.TestCase):
         self.assertIn('id="matCropCenterU"', html)
         self.assertIn('id="matCropSizeV"', html)
         self.assertIn('onclick="applyLongGrainPreset21006()"', html)
-        self.assertIn("app.js?v=20261021.5", html)
+        self.assertIn("app.js?v=20261031.1", html)
+        self.assertIn('value="wood_reference_v1"', html)
+        from app import material_scene_spec
+        reference_scene = material_scene_spec.resolve_scene_spec("wood_reference_v1")
+        self.assertEqual(reference_scene["room"]["floor_uv_rotation_degrees"], 0.0)
+        self.assertAlmostEqual(reference_scene["room"]["wall_z"], -1.1)
+        self.assertTrue(reference_scene["lights"]["link_main_lights_to_preview"])
+        self.assertEqual(reference_scene["lights"]["wall_wash"]["receivers"], ["Wood Studio Wall"])
         self.assertTrue((static_dir / "studio" / "material-uv-mapping.js").is_file())
         self.assertIn("applyMaterialUvTransform", javascript)
         self.assertNotIn("v20261021.1", html)
@@ -247,6 +254,23 @@ class PortableMaterialStudioTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + "\n" + result.stderr)
+
+    def test_cycles_worker_preserves_light_link_and_uv_contracts(self):
+        self.require_imports()
+        blender = find_blender_executable()
+        for probe_name in ("cycles_light_linking_probe.py", "cycles_material_uv_probe.py"):
+            with self.subTest(probe=probe_name):
+                probe = Path(__file__).with_name(probe_name)
+                env = {**os.environ, "UPGRADE4K_TEST_ROOT": str(PORTABLE_ROOT)}
+                result = subprocess.run(
+                    [str(blender), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(probe)],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                    env=env,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + "\n" + result.stderr)
 
     def test_corona_export_keeps_physical_legacy_noise_and_texture_scale(self):
         self.require_imports()

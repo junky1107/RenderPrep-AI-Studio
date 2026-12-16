@@ -34,6 +34,7 @@
         "position": [0.95, 2.1, 2.9],
         "target": [-0.65, 1.55, -0.2],
         "fov": 38.0,
+        "locked": true,
         "aspect_fit": {
           "focus": "sphere",
           "screen_position": [0.4, -0.12],
@@ -113,6 +114,7 @@
         "position": [0.0, 1.25, 2.15],
         "target": [0.0, 1.22, 0.0],
         "fov": 32.0,
+        "locked": true,
         "aspect_fit": {
           "focus": "model",
           "position": [0.0, 1.21, 0.0],
@@ -140,6 +142,71 @@
       "color_management": {
         "view_transform": "AgX",
         "look": "AgX - Medium High Contrast",
+        "exposure": 0.0
+      }
+    },
+    "wood_reference_v1": {
+      "label": "Gỗ • đối chiếu Corona",
+      "extends": "wood_product_v1",
+      "room": {
+        "wall_z": -1.1,
+        "baseboard_height": 0.0,
+        "wall_strip": true,
+        "wall_strip_strength": 0.45,
+        "room_repeat_u": 5.0,
+        "room_repeat_v": 0.75,
+        "room_normal_repeat_u": 1.0,
+        "room_normal_repeat_v": 0.15,
+        "floor_uv_rotation_degrees": 0.0
+      },
+      "material_response": {
+        "height_distance_multiplier": 1.0,
+        "roughness_multiplier": 1.45,
+        "align_object_maps_to_normal": true,
+        "align_sphere_uv_poles_to_camera": true
+      },
+      "camera": {
+        "position": [-1.8, 2.35, 3.5],
+        "target": [0.0, 1.2, 0.0],
+        "fov": 32.0,
+        "locked": true,
+        "aspect_fit": {
+          "focus": "sphere",
+          "screen_position": [0.43, -0.16],
+          "margin": 0.08
+        }
+      },
+      "lights": {
+        "key_position": [3.0, 2.1, 0.3],
+        "key_target": [0.25, 1.2, 0.0],
+        "key_power": 325.0,
+        "key_size": 4.5,
+        "key_color": [1.0, 1.0, 1.0],
+        "fill_position": [-2.8, 2.7, 2.2],
+        "fill_target": [0.25, 1.1, 0.0],
+        "fill_power": 20.0,
+        "fill_size": 8.0,
+        "fill_color": [1.0, 1.0, 1.0],
+        "rim_position": [-0.6, 3.5, -1.7],
+        "rim_target": [0.25, 1.2, 0.0],
+        "rim_power": 0.0,
+        "rim_size": 2.0,
+        "reference_angle_degrees": 75.0,
+        "world_color": [0.18, 0.18, 0.18],
+        "world_strength": 0.12,
+        "link_main_lights_to_preview": false,
+        "floor_wash": {
+          "position": [2.5, 3.5, 2.0],
+          "target": [0.0, 0.795, 0.0],
+          "power": 80.0,
+          "size": 10.0,
+          "color": [1.0, 0.92, 0.82],
+          "receivers": ["Wood Studio Floor"]
+        }
+      },
+      "color_management": {
+        "view_transform": "Standard",
+        "look": "None",
         "exposure": 0.0
       }
     }

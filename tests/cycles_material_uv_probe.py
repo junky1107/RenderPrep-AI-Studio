@@ -14,6 +14,7 @@ spec = {
     "name": "UV contract",
     "noise_target": "none",
     "roughness": 0.4,
+    "cycles_roughness": 0.28,
     "ior": 1.52,
     "metalness": 0.0,
     "clearcoat": 0.0,
@@ -30,6 +31,7 @@ spec = {
     "uv_crop_size_v": 0.4,
     "bump_amount": 0.5,
     "bump_distance_mm": 0.4,
+    "cycles_height_distance_multiplier": 3.0,
     "bump_kind": "height",
     "noise_target": "none",
     "level": 1.0,
@@ -53,9 +55,13 @@ angle = math.radians(90.0)
 center_x = location[0] + math.cos(angle) * scale[0] * 0.5 - math.sin(angle) * scale[1] * 0.5
 center_y = location[1] + math.sin(angle) * scale[0] * 0.5 + math.cos(angle) * scale[1] * 0.5
 bump = next(node for node in material.node_tree.nodes if node.bl_idname == "ShaderNodeBump")
+height_texture = next(node for node in material.node_tree.nodes if node.name == "Bump / Height")
+principled = next(node for node in material.node_tree.nodes if node.bl_idname == "ShaderNodeBsdfPrincipled")
 assert tuple(round(value, 6) for value in scale) == (1.0, 1.2, 1.0), scale[:]
 assert abs(center_x - 0.3) < 1e-6 and abs(center_y - 0.65) < 1e-6, (center_x, center_y)
-assert abs(bump.inputs["Distance"].default_value - 0.0004) < 1e-9
+assert abs(bump.inputs["Distance"].default_value - 0.0012) < 1e-9
+assert height_texture.interpolation == "Cubic", height_texture.interpolation
+assert abs(principled.inputs["Roughness"].default_value - 0.28) < 1e-6
 assert tuple(round(value, 6) for value in normal_mapping.inputs["Scale"].default_value) == (5.0, 5.0, 1.0)
 assert any(warning.startswith("UV channel 2 requested") for warning in warnings), warnings
 

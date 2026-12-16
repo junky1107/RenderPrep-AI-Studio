@@ -178,8 +178,8 @@
     }
     const repeatU = number(override.repeat_u ?? defaults.tiling_u, `${role}.repeat_u`, 1, 0.1, 12);
     const repeatV = number(override.repeat_v ?? defaults.tiling_v, `${role}.repeat_v`, 1, 0.1, 12);
-    const geometryRepeatU = number(geometry.repeat_u, `${geometryRole}.repeat_u`, 1, 0.1, 1000);
-    const geometryRepeatV = number(geometry.repeat_v, `${geometryRole}.repeat_v`, 1, 0.1, 1000);
+    const geometryRepeatU = number(geometry[`${role}_repeat_u`] ?? geometry.repeat_u, `${geometryRole}.${role}_repeat_u`, 1, 0.1, 1000);
+    const geometryRepeatV = number(geometry[`${role}_repeat_v`] ?? geometry.repeat_v, `${geometryRole}.${role}_repeat_v`, 1, 0.1, 1000);
     const rotation = number(override.rotation_degrees ?? defaults.rotation_degrees, `${role}.rotation_degrees`, 0, -180, 180)
       + number(geometry.rotation_degrees, `${geometryRole}.rotation_degrees`, 0, -360, 360);
     const cropCenterU = number(override.crop_center_u ?? defaults.crop_center_u, `${role}.crop_center_u`, 0.5, 0, 1);

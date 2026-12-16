@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Support &amp; Open-Source Licenses — RenderPrep AI Studio</title>
+  <style>
+    :root { --bg:#080c14; --surface:rgba(18,26,42,0.85); --border:rgba(255,255,255,0.1); --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); line-height:1.7; }
+    a { color:#38bdf8; }
+    .wrap { max-width:860px; margin:0 auto; padding:36px 24px 64px; }
+    .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:28px; border-bottom:1px solid var(--border); padding-bottom:16px; }
+    h1 { font-size:32px; margin-bottom:8px; }
+    h2 { font-size:20px; margin:24px 0 10px; color:#67e8f9; }
+    p, li { color:var(--muted); margin-bottom:10px; font-size:15px; }
+    ul { padding-left:22px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:24px; margin-top:16px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="top">
+      <strong>RenderPrep AI Studio — v1.0</strong>
+      <a href="index.html">&larr; Back to Overview</a>
+    </div>
+    <h1>Support &amp; Open-Source Licenses</h1>
+
+    <div class="card">
+      <h2>Support &amp; Bug Reports</h2>
+      <p>Need help with RenderPrep AI Studio or want to report a bug? Open an issue on GitHub:</p>
+      <p><a href="https://github.com/junky1107/RenderPrep-AI-Studio/issues">github.com/junky1107/RenderPrep-AI-Studio/issues</a></p>
+
+      <h2>Troubleshooting Tips</h2>
+      <ul>
+        <li><strong>GPU Acceleration:</strong> RenderPrep AI Studio uses ONNX Runtime DirectML on Windows 10/11 and automatically supports NVIDIA, AMD, and Intel DirectX 12 GPUs. Keep your Windows GPU driver updated for best performance.</li>
+        <li><strong>Output Folder:</strong> Click the output folder badge in the top header to open or change where exported images are saved.</li>
+        <li><strong>Logs:</strong> Diagnostic logs are written locally to <code>%LOCALAPPDATA%\RenderPrepAIStudio\temp\studio_desktop.log</code> (MSIX) or <code>temp\studio_desktop.log</code> (Portable).</li>
+      </ul>
+
+      <h2>Third-Party Open-Source Licenses</h2>
+      <ul>
+        <li><strong>ONNX Runtime DirectML</strong> — MIT License (Microsoft)</li>
+        <li><strong>Real-ESRGAN &amp; 4x-UltraSharp</strong> — BSD-3-Clause License</li>
+        <li><strong>LaMa (Large Mask Inpainting / Big-LaMa)</strong> — Apache-2.0 License</li>
+        <li><strong>Blender (Cycles headless render runtime)</strong> — GNU General Public License v3.0 (GPLv3). Executed as an independent external subprocess. Source code available at <a href="https://www.blender.org/download/source-code/">blender.org</a>.</li>
+        <li><strong>OpenCV, Pillow, NumPy, FastAPI, Uvicorn, Three.js, JSZip</strong> — Apache-2.0 / BSD / MIT Licenses.</li>
+      </ul>
+    </div>
+  </main>
+</body>
+</html>

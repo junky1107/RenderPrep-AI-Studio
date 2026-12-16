@@ -185,6 +185,25 @@
     try {
       stored = JSON.parse(root.localStorage && root.localStorage.getItem(STORAGE_PREFIX + presetId) || "null");
     } catch (_) {}
+    if (presetId === "wood_reference_v1" && stored && typeof stored === "object") {
+      stored = clone(stored);
+      const legacyLighting = { key_power: 400, key_size: 3.5, fill_power: 85, world_strength: 0.15 };
+      if (stored.lighting && typeof stored.lighting === "object") {
+        for (const [key, oldValue] of Object.entries(legacyLighting)) {
+          if (Number(stored.lighting[key]) === oldValue) stored.lighting[key] = defaults.lighting[key];
+        }
+        if (Number(stored.lighting.world_strength) === 0.07) {
+          stored.lighting.world_strength = defaults.lighting.world_strength;
+        }
+        if (Number(stored.lighting.key_size) === 4.0) {
+          stored.lighting.key_size = defaults.lighting.key_size;
+        }
+      }
+      const color = stored.color_management;
+      if (color && color.view_transform === "AgX" && color.look === "AgX - Medium High Contrast" && Number(color.exposure) === 0) {
+        stored.color_management = clone(defaults.color_management);
+      }
+    }
     const value = stored && typeof stored === "object" ? {
       ...clone(defaults), ...stored,
       lighting: { ...defaults.lighting, ...(stored.lighting || {}) },

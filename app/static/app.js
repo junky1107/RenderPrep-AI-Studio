@@ -21,6 +21,24 @@ document.addEventListener("DOMContentLoaded", () => {
   initDragDrop();
   initCropDownsizeControls();
   initOutputFolderState();
+  if (typeof initInpaintStudio === "function") {
+    initInpaintStudio();
+  }
+  // Support direct ?tab=... and ?mode=... query params (useful for deep links & guide previews)
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const reqLang = params.get("lang");
+    if ((reqLang === "en" || reqLang === "vi") && typeof setAppLanguage === "function") {
+      setAppLanguage(reqLang);
+    }
+    const reqTab = params.get("tab");
+    if (reqTab) {
+      switchTab(reqTab);
+      const reqSub = params.get("sub");
+      if (reqTab === "single" && reqSub === "batch") switchUpscaleSubMode("batch");
+      if (reqTab === "inpaint" && reqSub === "batch" && typeof switchInpaintSubMode === "function") switchInpaintSubMode("batch");
+    }
+  } catch (_) {}
 });
 
 let serverRuntimePaths = {
@@ -89,7 +107,9 @@ async function initHardwareInfo() {
     } catch (err) {
       // Server đang khởi động
       if (statusMsgEl) {
-        statusMsgEl.textContent = "Đang khởi động máy chủ & kết nối cổng 7860...";
+        statusMsgEl.textContent = (typeof getAppLanguage === "function" && getAppLanguage() === "vi")
+          ? "Đang khởi động máy chủ Studio cục bộ..."
+          : "Starting local Studio engine...";
       }
     }
     await new Promise(r => setTimeout(r, 600));
@@ -102,10 +122,15 @@ async function initHardwareInfo() {
   }
 }
 
-// 2. Chuyển đổi tab điều hướng
+// 2. Chuyển đổi tab điều hướng (5 tab gọn gàng)
 function switchTab(tabName) {
+  if (tabName === "batch") {
+    switchTab("single");
+    switchUpscaleSubMode("batch");
+    return;
+  }
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  const viewIds = ["viewSingle", "viewBatch", "viewCropDownsize", "viewMaterial3D", "viewGallery"];
+  const viewIds = ["viewSingle", "viewCropDownsize", "viewInpaint", "viewMaterial3D", "viewGallery"];
   viewIds.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
@@ -114,13 +139,16 @@ function switchTab(tabName) {
   if (tabName === "single") {
     document.getElementById("tabSingle").classList.add("active");
     document.getElementById("viewSingle").style.display = "grid";
-  } else if (tabName === "batch") {
-    document.getElementById("tabBatch").classList.add("active");
-    document.getElementById("viewBatch").style.display = "flex";
   } else if (tabName === "crop-downsize") {
     document.getElementById("tabCropDownsize").classList.add("active");
     document.getElementById("viewCropDownsize").style.display = "flex";
     switchCropSubMode(currentCropSubMode || "single");
+  } else if (tabName === "inpaint") {
+    document.getElementById("tabInpaint").classList.add("active");
+    document.getElementById("viewInpaint").style.display = "flex";
+    if (typeof onInpaintTabActivated === "function") {
+      onInpaintTabActivated();
+    }
   } else if (tabName === "material-3d") {
     document.getElementById("tabMaterial3D").classList.add("active");
     document.getElementById("viewMaterial3D").style.display = "flex";
@@ -132,6 +160,38 @@ function switchTab(tabName) {
     document.getElementById("viewGallery").style.display = "flex";
     loadGallery();
   }
+}
+
+let currentUpscaleSubMode = "single";
+function switchUpscaleSubMode(mode) {
+  currentUpscaleSubMode = mode === "batch" ? "batch" : "single";
+  const isBatch = currentUpscaleSubMode === "batch";
+
+  const btnS = document.getElementById("btnUpscaleModeSingle");
+  const btnB = document.getElementById("btnUpscaleModeBatch");
+  if (btnS) { btnS.classList.toggle("active", !isBatch); btnS.setAttribute("aria-pressed", String(!isBatch)); }
+  if (btnB) { btnB.classList.toggle("active", isBatch); btnB.setAttribute("aria-pressed", String(isBatch)); }
+
+  const singlePane = document.getElementById("upscaleSinglePane");
+  const batchPane = document.getElementById("upscaleBatchPane");
+  if (singlePane) singlePane.style.display = isBatch ? "none" : "flex";
+  if (batchPane) batchPane.style.display = isBatch ? "flex" : "none";
+
+  const btnRunSingle = document.getElementById("btnStartUpscale");
+  const btnRunBatch = document.getElementById("btnStartBatch");
+  if (btnRunSingle) btnRunSingle.style.display = isBatch ? "none" : "flex";
+  if (btnRunBatch) btnRunBatch.style.display = isBatch ? "flex" : "none";
+}
+
+function openUserGuide() {
+  const lang = (typeof getAppLanguage === "function") ? getAppLanguage() : "en";
+  fetch(`/api/open-guide?lang=${encodeURIComponent(lang)}`, { method: "POST" })
+    .then(res => {
+      if (!res.ok) throw new Error("fallback");
+    })
+    .catch(() => {
+      window.open(`/static/guide/index.html?lang=${encodeURIComponent(lang)}`, "_blank", "noopener");
+    });
 }
 
 // 3. Xử lý giao diện chọn lựa chọn cấu hình
@@ -2110,13 +2170,19 @@ function closeLightbox() {
 let currentMatSubMode = "single";
 let materialScenePresetManifest = null;
 const MATERIAL_STUDIO_LIGHT_REFERENCE_ANGLE = 75;
+const WOOD_MATERIAL_SCENE_PRESETS = new Set(["wood_corner", "wood_product_v1", "wood_reference_v1"]);
+
+function isWoodMaterialScenePreset(presetId) {
+  return WOOD_MATERIAL_SCENE_PRESETS.has(presetId);
+}
+
 async function loadMaterialScenePresetManifest() {
   if (materialScenePresetManifest) return materialScenePresetManifest;
   const response = await fetch("/static/studio/scene-presets.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("Không tải được danh sách khung cảnh vật liệu.");
   const manifest = await response.json();
   if (manifest?.schema_version !== 1 || !manifest.presets || !manifest.presets.wood_corner
-    || !manifest.presets.wood_product_v1 || !manifest.presets.studio
+    || !manifest.presets.wood_product_v1 || !manifest.presets.wood_reference_v1 || !manifest.presets.studio
     || !manifest.quality_profiles?.fast || !manifest.quality_profiles?.balanced || !manifest.quality_profiles?.detail) {
     throw new Error("Danh sách khung cảnh không đúng phiên bản hỗ trợ.");
   }
@@ -2127,7 +2193,7 @@ async function loadMaterialScenePresetManifest() {
 function readSavedMaterialScenePreset() {
   try {
     const value = localStorage.getItem("upgrade4k.materialStudio.scenePreset.v1");
-    return value === "studio" || value === "wood_corner" || value === "wood_product_v1"
+    return value === "studio" || isWoodMaterialScenePreset(value)
       ? value
       : materialScenePresetManifest?.default_preset || "wood_product_v1";
   } catch (_) {
@@ -2164,11 +2230,11 @@ function getMaterialScenePresetSpec(presetId) {
 
 function fitMaterialSceneCameraPose(sceneSpec, aspect, cameraPose = null) {
   if (!sceneSpec) return null;
-  if ((sceneSpec.preset_id === "wood_corner" || sceneSpec.preset_id === "wood_product_v1")
+  if (isWoodMaterialScenePreset(sceneSpec.preset_id)
     && !["sphere", "product_ring"].includes(mat3dSceneState.activeModelType)) return null;
   if (sceneSpec.preset_id === "studio" && !["sphere", "shader_ball", "product_ring"].includes(mat3dSceneState.activeModelType)) return null;
   const cameraSpec = sceneSpec.camera || {};
-  const source = { ...cameraSpec, ...(cameraPose || {}) };
+  const source = { ...cameraSpec, ...(cameraSpec.locked === true ? {} : (cameraPose || {})) };
   return window.MaterialSceneCameraFraming?.fitSceneCamera(source, sceneSpec.sphere, aspect) || null;
 }
 
@@ -2876,7 +2942,7 @@ function switchTestModel(type) {
   if (mat3dSceneState.activeModelGroup) {
     const room = mat3dSceneState.sceneSpec?.room || {};
     const floorY = Number(room.floor_y ?? 0.795);
-    const woodRoom = mat3dSceneState.scenePreset === "wood_corner" || mat3dSceneState.scenePreset === "wood_product_v1";
+    const woodRoom = isWoodMaterialScenePreset(mat3dSceneState.scenePreset);
     const sceneFloorOffset = woodRoom ? floorY - 0.85 : 0;
     const sphereSpec = mat3dSceneState.sceneSpec?.sphere || {};
     const modelX = woodRoom && ["sphere", "product_ring"].includes(type)
@@ -2942,7 +3008,7 @@ function setMatScenePreset(presetId, options = {}) {
 
   if (!mat3dSceneState.initialized) return true;
   mat3dSceneState.sceneBackdropObjects.forEach(object => { if (object) object.visible = presetId === "studio"; });
-  const isWoodCorner = presetId === "wood_corner" || presetId === "wood_product_v1";
+  const isWoodCorner = isWoodMaterialScenePreset(presetId);
   if (mat3dSceneState.woodCornerGroup) mat3dSceneState.woodCornerGroup.visible = isWoodCorner;
   const floorY = Number(nextSpec.room?.floor_y ?? 0.795);
   const spherePosition = nextSpec.sphere?.position || [0, floorY + 0.48, 0];
@@ -2955,7 +3021,16 @@ function setMatScenePreset(presetId, options = {}) {
   });
 
   const cameraPreset = nextSpec.camera || {};
-  if (options.resetCamera !== false && mat3dSceneState.camera && mat3dSceneState.controls) {
+  const cameraLocked = cameraPreset.locked === true;
+  if (mat3dSceneState.controls) mat3dSceneState.controls.enabled = !cameraLocked;
+  const closeCameraButton = document.getElementById("btnCamClose");
+  if (closeCameraButton) {
+    closeCameraButton.disabled = cameraLocked;
+    closeCameraButton.title = cameraLocked
+      ? "Preset đối chiếu Corona dùng góc camera cố định."
+      : "Góc Cận Cảnh Quả Cầu";
+  }
+  if ((options.resetCamera !== false || cameraLocked) && mat3dSceneState.camera && mat3dSceneState.controls) {
     mat3dSceneState.cameraCustomized = false;
     mat3dSceneState.camera.fov = Number(cameraPreset.fov || 32);
     mat3dSceneState.camera.position.fromArray(cameraPreset.position || [0, 1.25, 2.15]);
@@ -2969,6 +3044,8 @@ function setMatScenePreset(presetId, options = {}) {
     applyMaterialSceneCameraFit(nextSpec, aspect);
     saveMaterialSceneCamera();
   }
+  alignSphereUvPolesToView();
+  updateMatUV();
   if (mat3dSceneState.keyLight) {
     mat3dSceneState.keyLight.position.fromArray(nextSpec.lights?.key_position || [2.8, 3.8, 2.8]);
     mat3dSceneState.keyLight.target.position.fromArray(nextSpec.lights?.key_target || [0, 1.2, 0]);
@@ -2997,6 +3074,7 @@ function setMatScenePreset(presetId, options = {}) {
     if (materialCyclesPreviewState.image) materialCyclesPreviewState.image.hidden = true;
   }
   resetRealtimePass();
+  if (changed) queueAccurateMaterialPreview(350);
   return true;
 }
 
@@ -3006,11 +3084,8 @@ function changeMatScenePreset(presetId) {
     if (selector) selector.value = mat3dSceneState.scenePreset;
     return;
   }
-  showToast(presetId === "studio"
-    ? "Đã chuyển sang cảnh Studio trung tính."
-    : presetId === "wood_product_v1"
-      ? "Đã chuyển sang preset Gỗ • ánh sáng sản phẩm."
-      : "Đã chuyển sang cảnh Góc phòng gỗ.");
+  const label = getMaterialScenePresetSpec(presetId)?.label || presetId;
+  showToast(`Đã chuyển sang cảnh ${label}.`);
 }
 
 function changeMaterialPreviewQuality(profile) {
@@ -3595,6 +3670,7 @@ const materialCyclesPreviewState = {
   revision: 0,
   runToken: 0,
   timer: null,
+  previewRequested: false,
   jobId: null,
   jobKey: null,
   launchKey: null,
@@ -3624,14 +3700,9 @@ function updateMaterialPreviewEngineLabel() {
   const engine = document.getElementById("hudEngineVal");
   if (!engine) return;
   const state = materialCyclesPreviewState;
-  const rt = mat3dSceneState.realtimeEngine;
   const cyclesVisible = Boolean(state.image && !state.image.hidden && state.image.complete && state.image.naturalWidth > 0);
-  engine.textContent = cyclesVisible
-    ? "Cycles Preview"
-    : rt?.enabled
-      ? "GPU Path Tracing"
-      : "Preview (WebGL Raster)";
-  engine.style.color = cyclesVisible || rt?.enabled ? "#10b981" : "#94a3b8";
+  engine.textContent = cyclesVisible ? "Cycles Preview" : "Quả cầu vật liệu thường";
+  engine.style.color = cyclesVisible ? "#10b981" : "#94a3b8";
 }
 
 function currentMaterialCyclesPreviewSnapshot() {
@@ -3743,12 +3814,67 @@ function stopAutomaticMaterialPreview({ manualRender = false } = {}) {
   if (rt?.pathTracer) rt.pathTracer.pausePathTracing = false;
 }
 
+function syncMaterialCyclesPreviewButton() {
+  const button = document.getElementById("btnToggleCyclesPreview");
+  if (!button) return;
+  const enabled = materialCyclesPreviewState.previewRequested;
+  const icon = button.querySelector("[data-preview-icon]");
+  const label = button.querySelector("[data-preview-label]");
+  button.classList.toggle("active", enabled);
+  button.setAttribute("aria-pressed", String(enabled));
+  if (icon) icon.textContent = enabled ? "◉" : "▶";
+  if (label) label.textContent = enabled ? "Quả cầu" : "Preview";
+  button.title = enabled
+    ? "Quay về quả cầu vật liệu thường"
+    : "Bật Cycles preview; ảnh chỉ render sau khi nhấn nút này";
+  button.setAttribute("aria-label", enabled
+    ? "Quay về quả cầu vật liệu thường"
+    : "Render preview bằng Cycles");
+}
+
+function toggleMaterialCyclesPreview() {
+  const state = materialCyclesPreviewState;
+  const rt = mat3dSceneState.realtimeEngine;
+  if (state.manualRenderActive) {
+    showToast("⏳ Chờ render hiện tại kết thúc rồi hãy đổi Cycles preview.");
+    return;
+  }
+
+  if (state.previewRequested) {
+    const wasSuspended = state.suspended;
+    const wasPathTracing = state.wasPathTracing;
+    stopAutomaticMaterialPreview();
+    state.previewRequested = false;
+    syncMaterialCyclesPreviewButton();
+    if (wasSuspended) {
+      state.restoring = true;
+      restoreMaterialPreviewGpuResources();
+      if (wasPathTracing && rt?.enabled) void enableMaterialPathTracing();
+      state.suspended = false;
+      state.wasPathTracing = false;
+      state.resumeAfterCancel = false;
+      state.restoring = false;
+    }
+    setMaterialCyclesPreviewStatus("", false);
+    showToast("⏸️ Đã quay về quả cầu vật liệu thường.");
+    return;
+  }
+
+  if (!currentMaterialCyclesPreviewSnapshot()) {
+    showToast("⚠️ Hãy chọn vật liệu và đợi preview 3D khởi tạo xong.");
+    return;
+  }
+  state.previewRequested = true;
+  syncMaterialCyclesPreviewButton();
+  queueAccurateMaterialPreview(100);
+}
+
 window.addEventListener("pagehide", () => stopAutomaticMaterialPreview());
 
 function queueAccurateMaterialPreview(delayMs = 650) {
   const state = materialCyclesPreviewState;
   const rt = mat3dSceneState.realtimeEngine;
-  if (state.manualRenderActive || state.restoring || state.cameraInteracting || !rt) return;
+  if (!state.previewRequested || state.manualRenderActive || state.restoring || state.cameraInteracting || !rt) return;
   const current = currentMaterialCyclesPreviewSnapshot();
   if (!current) return;
 
@@ -3785,7 +3911,7 @@ function queueAccurateMaterialPreview(delayMs = 650) {
 async function runAccurateMaterialPreview(snapshot, key) {
   const state = materialCyclesPreviewState;
   const rt = mat3dSceneState.realtimeEngine;
-  if (state.manualRenderActive || state.cameraInteracting || !rt) return;
+  if (!state.previewRequested || state.manualRenderActive || state.cameraInteracting || !rt) return;
   const latest = currentMaterialCyclesPreviewSnapshot();
   if (!latest || latest.key !== key) {
     queueAccurateMaterialPreview();
@@ -4069,7 +4195,7 @@ async function renderMaterialCycles(settings = null) {
   }
   if (!updateActiveMaterialUVFromControls()) return;
   if (!updateActiveMaterialBumpDistance(document.getElementById("matBumpDistanceMm")?.value
-    ?? (mat3dSceneState.scenePreset === "wood_product_v1" ? 0.4 : 0.8))) return;
+    ?? (isWoodMaterialScenePreset(mat3dSceneState.scenePreset) ? 0.4 : 0.8))) return;
   return executeMaterialRender("single", settings, [JSON.parse(JSON.stringify(material))]);
 }
 
@@ -4288,7 +4414,7 @@ async function executeMaterialRender(mode, settings, materials) {
     }
     if (wasPathTracing && !mat3dSceneState.realtimeEngine.enabled) toggleRealtimeRender(true);
     materialCyclesPreviewState.manualRenderActive = false;
-    if (wasPathTracing) queueAccurateMaterialPreview(900);
+    if (materialCyclesPreviewState.previewRequested) queueAccurateMaterialPreview(900);
   }
 }
 
@@ -5064,12 +5190,13 @@ function toggleCoveLightBtn() {}
 
 // 7. Đổi góc nhìn Studio theo Presets (Chính diện Shader Ball chuẩn như ảnh)
 function setMatCameraView(preset) {
-  mat3dSceneState.currentCameraPreset = preset;
   document.querySelectorAll(".vp-cam-btn, .vp-icon-btn.cam-view, .vp-cam-chip, .vp-chip-btn").forEach(b => b.classList.remove("active"));
 
   if (!mat3dSceneState.camera || !mat3dSceneState.controls) return;
 
   const cameraSpec = mat3dSceneState.sceneSpec?.camera || {};
+  if (cameraSpec.locked === true) preset = "angle";
+  mat3dSceneState.currentCameraPreset = preset;
   const basePosition = new THREE.Vector3(...(cameraSpec.position || [0, 1.25, 2.15]));
   const baseTarget = new THREE.Vector3(...(cameraSpec.target || [0, 1.22, 0]));
   if (preset === "angle" || preset === "front") {
@@ -5303,7 +5430,46 @@ function updateMatUV() {
 function resolveMaterialMapUV(material, role, geometryRole = "material") {
   if (!material || !window.MaterialSurfaceState) return null;
   const surface = resolveMaterialSurface(material);
+  if (geometryRole === "material" && mat3dSceneState.sceneSpec?.material_response?.align_object_maps_to_normal &&
+      surface.maps?.normal?.enabled) {
+    const normalUv = window.MaterialSurfaceState.resolveMapUV(surface, "normal", geometryRole);
+    const geometry = {};
+    for (const mapRole of ["base_color", "height", "noise"]) {
+      const map = surface.maps?.[mapRole];
+      if (!map?.enabled) continue;
+      const currentUv = window.MaterialSurfaceState.resolveMapUV(surface, mapRole, geometryRole);
+      for (const axis of ["u", "v"]) {
+        const key = `repeat_${axis}`;
+        if (Object.prototype.hasOwnProperty.call(map.uv || {}, key) || !(currentUv[key] > 0)) continue;
+        geometry[`${mapRole}_${key}`] = normalUv[key] / currentUv[key];
+      }
+    }
+    surface.geometry_uv_defaults = {
+      ...(surface.geometry_uv_defaults || {}),
+      [geometryRole]: geometry,
+    };
+  }
   return window.MaterialSurfaceState.resolveMapUV(surface, role, geometryRole);
+}
+
+function alignSphereUvPolesToView() {
+  const sphere = mat3dSceneState.sphereMesh;
+  const camera = mat3dSceneState.camera;
+  if (!sphere || !camera) return;
+  if (!mat3dSceneState.sceneSpec?.material_response?.align_sphere_uv_poles_to_camera) {
+    sphere.rotation.set(0, 0, 0);
+    return;
+  }
+  const center = sphere.getWorldPosition(new THREE.Vector3());
+  const viewDirection = camera.position.clone().sub(center).normalize();
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  let poleAxis = worldUp.clone().addScaledVector(viewDirection, -worldUp.dot(viewDirection));
+  if (poleAxis.lengthSq() < 1e-8) {
+    const fallbackAxis = new THREE.Vector3(1, 0, 0);
+    poleAxis = fallbackAxis.addScaledVector(viewDirection, -fallbackAxis.dot(viewDirection));
+  }
+  sphere.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), poleAxis.normalize());
+  sphere.updateMatrixWorld(true);
 }
 
 function applyMaterialUvForRole(texture, material, role, geometryRole = "material") {
@@ -5691,7 +5857,7 @@ function resetActiveMaterialUVSettings() {
     }
     return;
   }
-  const distance = mat3dSceneState.scenePreset === "wood_product_v1" ? 0.4 : 0.8;
+  const distance = isWoodMaterialScenePreset(mat3dSceneState.scenePreset) ? 0.4 : 0.8;
   [
     ["matTilingU", 1], ["matTilingV", 1], ["matRotation", 0],
     ["matCropCenterU", 0.5], ["matCropCenterV", 0.5],
@@ -5854,7 +6020,7 @@ async function applyMaterialFolderScanResult(data, { input = null, silent = fals
   const mergeSaved = window.MaterialDocumentPersistence?.mergeScannedMaterials;
   studioMatState.materials = typeof mergeSaved === "function"
     ? mergeSaved(data.materials || [], data.saved_documents || [], {
-      defaultBumpDistanceMm: mat3dSceneState.scenePreset === "wood_product_v1" ? 0.4 : 0.8,
+      defaultBumpDistanceMm: isWoodMaterialScenePreset(mat3dSceneState.scenePreset) ? 0.4 : 0.8,
       sharedBump: studioMatState.sharedBump,
     })
     : (data.materials || []);

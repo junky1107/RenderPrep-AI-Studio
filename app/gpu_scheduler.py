@@ -13,7 +13,7 @@ class GPUWaitCancelled(RuntimeError):
 
 
 class GPUScheduler:
-    PRIORITY = {"material": 0, "upscale": 10}
+    PRIORITY = {"material": 0, "inpaint": 8, "upscale": 10}
 
     def __init__(self):
         self._condition = threading.Condition(threading.RLock())

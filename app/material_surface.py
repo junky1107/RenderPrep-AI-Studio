@@ -215,8 +215,14 @@ def resolve_map_uv(surface: dict, role: str, geometry_role: str) -> dict:
         raise MaterialSurfaceError(f"Geometry UV defaults for {geometry_role} are invalid.")
     repeat_u = _number(override.get("repeat_u", defaults["tiling_u"]), f"{role}.repeat_u", 1.0, 0.1, 12.0)
     repeat_v = _number(override.get("repeat_v", defaults["tiling_v"]), f"{role}.repeat_v", 1.0, 0.1, 12.0)
-    geometry_repeat_u = _number(geometry.get("repeat_u"), f"{geometry_role}.repeat_u", 1.0, 0.1, 1000.0)
-    geometry_repeat_v = _number(geometry.get("repeat_v"), f"{geometry_role}.repeat_v", 1.0, 0.1, 1000.0)
+    geometry_repeat_u = _number(
+        geometry.get(f"{role}_repeat_u", geometry.get("repeat_u")),
+        f"{geometry_role}.{role}_repeat_u", 1.0, 0.1, 1000.0,
+    )
+    geometry_repeat_v = _number(
+        geometry.get(f"{role}_repeat_v", geometry.get("repeat_v")),
+        f"{geometry_role}.{role}_repeat_v", 1.0, 0.1, 1000.0,
+    )
     rotation = _number(override.get("rotation_degrees", defaults["rotation_degrees"]), f"{role}.rotation_degrees", 0.0, -180.0, 180.0)
     rotation += _number(geometry.get("rotation_degrees"), f"{geometry_role}.rotation_degrees", 0.0, -360.0, 360.0)
     crop_center_u = _number(override.get("crop_center_u", defaults["crop_center_u"]), f"{role}.crop_center_u", 0.5, 0.0, 1.0)

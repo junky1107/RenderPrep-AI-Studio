@@ -1,6 +1,4 @@
-torch>=2.2.0
-torchvision>=0.17.0
-spandrel>=0.4.0
+onnxruntime-directml>=1.19.0
 fastapi>=0.111.0
 uvicorn[standard]>=0.30.0
 python-multipart>=0.0.9

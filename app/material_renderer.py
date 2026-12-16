@@ -233,6 +233,16 @@ def _clamp_number(value: Any, default: float, minimum: float, maximum: float) ->
     return max(minimum, min(maximum, result))
 
 
+def _cycles_roughness_multiplier(scene: Dict[str, Any]) -> float:
+    response = scene.get("material_response") or {}
+    return _clamp_number(response.get("roughness_multiplier"), 1.0, 0.25, 2.0)
+
+
+def _resolve_cycles_roughness(roughness: Any, scene: Dict[str, Any]) -> float:
+    base_roughness = _clamp_number(roughness, 0.3, 0.0, 1.0)
+    return _clamp_number(base_roughness * _cycles_roughness_multiplier(scene), base_roughness, 0.0, 1.0)
+
+
 def _safe_output_component(value: Any, fallback: str) -> str:
     """Keep readable material names while preventing Windows/path traversal names."""
     raw = str(value or "").strip()
@@ -306,8 +316,8 @@ def _build_render_provenance(spec: Dict[str, Any], worker_metadata: Dict[str, An
     params = {
         key: spec.get(key)
         for key in (
-            "level", "roughness", "surface_mode", "normal_strength", "height_amount",
-            "bump_amount", "bump_distance_mm", "ior", "texture_scale",
+            "level", "roughness", "cycles_roughness", "cycles_roughness_multiplier", "surface_mode", "normal_strength", "height_amount",
+            "bump_amount", "bump_distance_mm", "cycles_height_distance_multiplier", "ior", "texture_scale",
             "tiling_u", "tiling_v", "rotation_degrees", "uv_crop_center_u", "uv_crop_center_v",
             "uv_crop_size_u", "uv_crop_size_v", "metalness", "clearcoat",
             "clearcoat_rough", "refract_amount", "opacity", "map_uv", "map_color_space",
@@ -349,18 +359,40 @@ def _build_render_provenance(spec: Dict[str, Any], worker_metadata: Dict[str, An
 def _resolve_surface_map_uvs(surface: Dict[str, Any], scene: Dict[str, Any]) -> Dict[str, Dict[str, Dict[str, Any]]]:
     """Resolve independent UV transforms for the preview object and room surfaces."""
     room = scene.get("room") or {}
+    material_response = scene.get("material_response") or {}
+    material_uv_defaults: Dict[str, Any] = {}
+    if material_response.get("align_object_maps_to_normal") and surface.get("maps", {}).get("normal", {}).get("enabled"):
+        unscaled_surface = {**surface, "geometry_uv_defaults": {"material": {}}}
+        normal_uv = resolve_map_uv(unscaled_surface, "normal", "material")
+        for role in ("base_color", "height", "noise"):
+            role_map = surface.get("maps", {}).get(role) or {}
+            if not role_map.get("enabled"):
+                continue
+            current_uv = resolve_map_uv(unscaled_surface, role, "material")
+            role_override = role_map.get("uv") or {}
+            for axis in ("u", "v"):
+                repeat_key = f"repeat_{axis}"
+                if repeat_key in role_override:
+                    continue
+                current_repeat = current_uv[repeat_key]
+                if current_repeat > 0:
+                    material_uv_defaults[f"{role}_repeat_{axis}"] = normal_uv[repeat_key] / current_repeat
     surface_with_geometry = {
         **surface,
         "geometry_uv_defaults": {
-            "material": {},
+            "material": material_uv_defaults,
             "room_floor": {
                 "repeat_u": room.get("room_repeat_u", 5.0),
                 "repeat_v": room.get("room_repeat_v", 3.0),
-                "rotation_degrees": 90.0,
+                "normal_repeat_u": room.get("room_normal_repeat_u", room.get("room_repeat_u", 5.0)),
+                "normal_repeat_v": room.get("room_normal_repeat_v", room.get("room_repeat_v", 3.0)),
+                "rotation_degrees": room.get("floor_uv_rotation_degrees", 90.0),
             },
             "room_wall": {
                 "repeat_u": room.get("room_repeat_u", 5.0),
                 "repeat_v": room.get("room_repeat_v", 3.0),
+                "normal_repeat_u": room.get("room_normal_repeat_u", room.get("room_repeat_u", 5.0)),
+                "normal_repeat_v": room.get("room_normal_repeat_v", room.get("room_repeat_v", 3.0)),
             },
         },
     }
@@ -509,8 +541,13 @@ def render_material_cycles(
         "height_amount": surface["height_amount"],
         "level": _clamp_number(params.get("level"), 1.0, 0.0, 1.0),
         "roughness": _clamp_number(params.get("roughness"), 0.3, 0.0, 1.0),
+        "cycles_roughness": _resolve_cycles_roughness(params.get("roughness"), scene),
+        "cycles_roughness_multiplier": _cycles_roughness_multiplier(scene),
         "bump_amount": _clamp_number(params.get("bump"), 0.35, 0.0, 1.0),
         "bump_distance_mm": surface["height_distance_mm"],
+        "cycles_height_distance_multiplier": _clamp_number(
+            (scene.get("material_response") or {}).get("height_distance_multiplier"), 1.0, 0.25, 6.0,
+        ),
         "ior": _clamp_number(params.get("ior"), 1.52, 0.0, 3.0),
         "texture_scale": _clamp_number(params.get("texture_scale"), 1.0, 1.0, 3.0),
         "tiling_u": _clamp_number(params.get("tiling_u", params.get("tilingU")), 1.0, 0.1, 12.0),
@@ -538,7 +575,7 @@ def render_material_cycles(
         "scene_preset": scene["preset_id"],
         "scene": scene,
         "scene_hash": scene_spec_hash(scene),
-        "camera": camera,
+        "camera": None if scene.get("camera", {}).get("locked") is True else camera,
         "light_angle": _clamp_number(
             scene.get("render_settings", {}).get("lighting", {}).get("angle_degrees", light_angle),
             75.0, 0.0, 360.0,

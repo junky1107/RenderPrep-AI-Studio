@@ -154,11 +154,12 @@ def resolve_scene_spec(
     result = json.loads(json.dumps(source))
     result["preset_id"] = selected
     result["aspect"] = aspect_value
+    camera_locked = result.get("camera", {}).get("locked") is True
     if overrides:
         if set(overrides) - {"camera"}:
             raise SceneSpecError("Chỉ cho phép ghi đè camera trong scene snapshot.")
         camera = overrides.get("camera")
-        if camera is not None:
+        if camera is not None and not camera_locked:
             if not isinstance(camera, dict):
                 raise SceneSpecError("Camera snapshot không hợp lệ.")
             position = camera.get("position")
@@ -182,7 +183,7 @@ def resolve_scene_spec(
                 "quaternion": normalized[3:7],
                 "fov": normalized[7],
             }
-    else:
+    if not overrides or camera_locked:
         result["camera"] = _frame_camera(result["camera"], result["sphere"], aspect_value)
     try:
         normalized = normalize_render_settings(render_settings, selected)

@@ -62,14 +62,14 @@ def load_image(path, label, warnings):
         return None
 
 
-def image_node(nodes, image, name, color_space="non_color", warnings=None):
+def image_node(nodes, image, name, color_space="non_color", warnings=None, interpolation="Linear"):
     if image is None:
         return None
     node = nodes.new("ShaderNodeTexImage")
     node.name = name
     node.label = name
     node.image = image
-    node.interpolation = "Linear"
+    node.interpolation = interpolation
     node.extension = "REPEAT"
     colorspace_names = {
         "srgb": ("sRGB",),
@@ -110,7 +110,7 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
     output.location = (820, 80)
     principled = nodes.new("ShaderNodeBsdfPrincipled")
     principled.location = (560, 100)
-    principled.inputs["Roughness"].default_value = spec["roughness"]
+    principled.inputs["Roughness"].default_value = spec.get("cycles_roughness", spec["roughness"])
     principled.inputs["IOR"].default_value = spec["ior"]
     principled.inputs["Metallic"].default_value = spec["metalness"]
     principled.inputs["Coat Weight"].default_value = spec["clearcoat"]
@@ -178,7 +178,10 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
 
     height_image = bump_image if spec.get("bump_kind") != "normal" else None
     effective_normal_image = normal_image or (bump_image if spec.get("bump_kind") == "normal" else None)
-    bump_node = image_node(nodes, height_image, "Bump / Height", colors.get("height", "non_color"), warnings)
+    bump_node = image_node(
+        nodes, height_image, "Bump / Height", colors.get("height", "non_color"), warnings,
+        interpolation="Cubic",
+    )
     normal_node = image_node(nodes, effective_normal_image, "Normal • Tangent Space", colors.get("normal", "non_color"), warnings)
     bump_normal_output = None
     if normal_node:
@@ -221,7 +224,11 @@ def make_uv_material(spec, image, bump_image, normal_image, noise_image, repeat_
         bump = nodes.new("ShaderNodeBump")
         bump.location = (0, -30)
         bump.inputs["Strength"].default_value = 1.0
-        bump.inputs["Distance"].default_value = float(spec.get("bump_distance_mm", 0.8)) / 1000.0
+        bump.inputs["Distance"].default_value = (
+            float(spec.get("bump_distance_mm", 0.8))
+            * float(spec.get("cycles_height_distance_multiplier", 1.0))
+            / 1000.0
+        )
         links.new(height_scale.outputs["Value"], bump.inputs["Height"])
         if bump_normal_output:
             links.new(bump_normal_output, bump.inputs["Normal"])
@@ -292,7 +299,7 @@ def smooth(obj):
             polygon.use_smooth = True
 
 
-def add_area_light(name, location, target, power, size, color):
+def add_area_light(name, location, target, power, size, color, receiver_objects=None):
     light_data = bpy.data.lights.new(name, "AREA")
     light_data.energy = power
     light_data.shape = "DISK"
@@ -303,6 +310,13 @@ def add_area_light(name, location, target, power, size, color):
     light.location = location
     direction = Vector(target) - light.location
     light.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    if receiver_objects is not None:
+        receivers = [obj for obj in receiver_objects if obj is not None]
+        receiver_collection = bpy.data.collections.new(name + " Receivers")
+        bpy.context.scene.collection.children.link(receiver_collection)
+        for receiver in receivers:
+            receiver_collection.objects.link(receiver)
+        light.light_linking.receiver_collection = receiver_collection
     return light
 
 
@@ -528,7 +542,7 @@ def build_scene(spec):
     )
     floor_material = make_uv_material(
         spec, base_image, bump_image, normal_image, noise_image,
-        room_repeat_u, room_repeat_v, rotation=math.pi / 2,
+        room_repeat_u, room_repeat_v, rotation=math.radians(float(room_spec.get("floor_uv_rotation_degrees", 90.0))),
         geometry_role="room_floor", warnings=warnings,
     )
     wall_material = make_uv_material(
@@ -625,6 +639,22 @@ def build_scene(spec):
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         baseboard.data.materials.append(wall_material)
 
+    if room_spec.get("wall_strip", False):
+        strip_material = bpy.data.materials.new("Warm wall reveal")
+        strip_material.use_nodes = True
+        nodes = strip_material.node_tree.nodes
+        nodes.clear()
+        emission = nodes.new("ShaderNodeEmission")
+        emission.inputs["Color"].default_value = (1.0, 0.68, 0.32, 1.0)
+        emission.inputs["Strength"].default_value = float(room_spec.get("wall_strip_strength", 6.0))
+        output = nodes.new("ShaderNodeOutputMaterial")
+        strip_material.node_tree.links.new(emission.outputs[0], output.inputs["Surface"])
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(0, studio_floor_y + 0.012, wall_z + 0.012))
+        strip = bpy.context.object
+        strip.name = "Warm wall reveal"
+        strip.scale = (wall_width, 0.024, 1.0)
+        strip.data.materials.append(strip_material)
+
     world = bpy.data.worlds.new("Material Studio World") if not bpy.data.worlds else bpy.data.worlds[0]
     bpy.context.scene.world = world
     world.use_nodes = True
@@ -659,6 +689,11 @@ def build_scene(spec):
 
     light_angle = float(spec.get("light_angle", 75.0))
     reference_angle = float(lights_spec.get("reference_angle_degrees", 75.0))
+    preview_light_receivers = None
+    if lights_spec.get("link_main_lights_to_preview", False):
+        preview_light_receivers = [
+            obj for obj in bpy.data.objects if obj.name.startswith("Material Preview ")
+        ]
     key_position = rotate_light_position(
         lights_spec.get("key_position", (2.8, 3.8, 2.8)), light_angle, reference_angle
     )
@@ -677,9 +712,47 @@ def build_scene(spec):
     rim_target = rotate_light_position(
         lights_spec.get("rim_target", (0.0, 1.2, 0.0)), light_angle, reference_angle
     )
-    add_area_light("Key Softbox", key_position, key_target, float(lights_spec.get("key_power", key_power)), float(lights_spec.get("key_size", 3.0)), key_color)
-    add_area_light("Window Fill", fill_position, fill_target, float(lights_spec.get("fill_power", fill_power)), float(lights_spec.get("fill_size", 2.8)), fill_color)
-    add_area_light("Rim Strip", rim_position, rim_target, float(lights_spec.get("rim_power", rim_power)), float(lights_spec.get("rim_size", 2.0)), rim_color)
+    add_area_light("Key Softbox", key_position, key_target, float(lights_spec.get("key_power", key_power)), float(lights_spec.get("key_size", 3.0)), key_color, receiver_objects=preview_light_receivers)
+    add_area_light("Window Fill", fill_position, fill_target, float(lights_spec.get("fill_power", fill_power)), float(lights_spec.get("fill_size", 2.8)), fill_color, receiver_objects=preview_light_receivers)
+    add_area_light("Rim Strip", rim_position, rim_target, float(lights_spec.get("rim_power", rim_power)), float(lights_spec.get("rim_size", 2.0)), rim_color, receiver_objects=preview_light_receivers)
+    wall_wash = lights_spec.get("wall_wash")
+    if isinstance(wall_wash, dict):
+        wash_position = rotate_light_position(
+            wall_wash.get("position", (2.5, 2.5, -0.35)), light_angle, reference_angle
+        )
+        wash_target = rotate_light_position(
+            wall_wash.get("target", (0.5, 1.5, -0.65)), light_angle, reference_angle
+        )
+        receiver_names = wall_wash.get("receivers", ("Wood Studio Wall", "Wood Studio Floor"))
+        receiver_objects = [bpy.data.objects.get(name) for name in receiver_names]
+        add_area_light(
+            "Wall and Floor Wash",
+            wash_position,
+            wash_target,
+            float(wall_wash.get("power", 500.0)),
+            float(wall_wash.get("size", 2.0)),
+            tuple(wall_wash.get("color", (1.0, 0.92, 0.82))),
+            receiver_objects=receiver_objects,
+        )
+    floor_wash = lights_spec.get("floor_wash")
+    if isinstance(floor_wash, dict):
+        wash_position = rotate_light_position(
+            floor_wash.get("position", (2.5, 3.5, 2.0)), light_angle, reference_angle
+        )
+        wash_target = rotate_light_position(
+            floor_wash.get("target", (0.0, floor_y, 0.0)), light_angle, reference_angle
+        )
+        receiver_names = floor_wash.get("receivers", ("Wood Studio Floor",))
+        receiver_objects = [bpy.data.objects.get(name) for name in receiver_names]
+        add_area_light(
+            "Floor Fill",
+            wash_position,
+            wash_target,
+            float(floor_wash.get("power", 500.0)),
+            float(floor_wash.get("size", 3.0)),
+            tuple(floor_wash.get("color", (1.0, 0.92, 0.82))),
+            receiver_objects=receiver_objects,
+        )
 
     camera_data = bpy.data.cameras.new("Material Studio Camera")
     camera = bpy.data.objects.new("Material Studio Camera", camera_data)
@@ -701,6 +774,17 @@ def build_scene(spec):
     camera_data.sensor_height = 36.0
     camera_data.lens = 18.0 / math.tan(math.radians(fov) / 2.0)
     bpy.context.scene.camera = camera
+    if (scene_spec.get("material_response") or {}).get("align_sphere_uv_poles_to_camera"):
+        sphere_object = bpy.data.objects.get("Material Preview Sphere")
+        if sphere_object is not None:
+            view_direction = (camera.location - sphere_object.location).normalized()
+            world_up = Vector((0.0, 1.0, 0.0))
+            pole_axis = world_up - view_direction * view_direction.dot(world_up)
+            if pole_axis.length_squared < 1e-8:
+                fallback_axis = Vector((1.0, 0.0, 0.0))
+                pole_axis = fallback_axis - view_direction * view_direction.dot(fallback_axis)
+            sphere_object.rotation_mode = "QUATERNION"
+            sphere_object.rotation_quaternion = Vector((0.0, 0.0, 1.0)).rotation_difference(pole_axis.normalized())
 
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"

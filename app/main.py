@@ -19,9 +19,13 @@ from fastapi import FastAPI, File, UploadFile, Form, HTTPException, BackgroundTa
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
+from PIL import Image, ImageOps
+import numpy as np
 
 from app.config import (
+    APP_NAME,
+    APP_VERSION,
+    IS_PACKAGED,
     BASE_DIR,
     DATA_DIR,
     MODELS_DIR,
@@ -31,9 +35,19 @@ from app.config import (
     set_output_dir,
     MODEL_REGISTRY,
     DEFAULT_MODEL_KEY,
+    DEFAULT_INPAINT_MODEL_KEY,
+    get_inpaint_model_status,
+    download_inpaint_model,
     get_device_info
 )
 from app.upscaler import release_upscaler_model, upscaler_engine
+from app.inpainter import (
+    build_corner_mask,
+    build_rect_mask,
+    inpainter_engine,
+    normalize_mask_array,
+    release_inpainter_model,
+)
 from app.gpu_scheduler import GPUScheduler, GPUWaitCancelled
 from app.processor import (
     process_single_image,
@@ -78,15 +92,15 @@ MAX_MATERIAL_FOLDER_UPLOAD_FILES = 256
 MAX_MATERIAL_FOLDER_UPLOAD_TOTAL_BYTES = 1024 * 1024 * 1024
 
 app = FastAPI(
-    title="AI 4K Image Upscaler Studio",
-    description="Hệ thống nâng cấp ảnh 4K bằng trí tuệ nhân tạo với khả năng bảo toàn màu sắc tuyệt đối",
-    version="1.0.0"
+    title=f"{APP_NAME} v{APP_VERSION}",
+    description="Offline 4K/8K AI Upscaler, Smart Object Eraser & 3D Material Studio",
+    version=APP_VERSION
 )
 
-# Kích hoạt CORS
+# Strictly local loopback CORS supporting dynamic ports
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:7860", "http://localhost:7860"],
+    allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -170,10 +184,14 @@ def get_system_info():
         for k, v in MODEL_REGISTRY.items()
     ]
     return {
+        "app_name": APP_NAME,
+        "app_version": APP_VERSION,
+        "is_packaged": IS_PACKAGED,
         "ready": ai_system_ready,
         "status_msg": ai_system_status_msg,
         "hardware": dev_info,
         "models": models_list,
+        "inpaint_model": get_inpaint_model_status(DEFAULT_INPAINT_MODEL_KEY),
         "paths": {
             "base_dir": str(BASE_DIR.resolve()),
             "outputs_dir": str(get_output_dir().resolve()),
@@ -215,6 +233,51 @@ gpu_scheduler = GPUScheduler()
 def _run_upscaler_with_gpu(**kwargs):
     with gpu_scheduler.acquire("upscale"):
         return upscaler_engine.upscale(**kwargs)
+
+
+def _run_inpainter_with_gpu(**kwargs):
+    with gpu_scheduler.acquire("inpaint"):
+        return inpainter_engine.inpaint(**kwargs)
+
+
+inpaint_download_state: Dict[str, Any] = {
+    "downloading": False,
+    "pct": 0.0,
+    "downloaded_mb": 0.0,
+    "total_mb": 196.1,
+    "error": None,
+}
+_inpaint_download_lock = threading.Lock()
+
+
+def _save_pil_image(image: Image.Image, output_path: Path, output_format: str) -> str:
+    ext = (output_format or "png").lower()
+    if ext not in ("png", "jpg", "jpeg", "webp"):
+        ext = "png"
+    save_format = "JPEG" if ext in ("jpg", "jpeg") else ext.upper()
+    save_kwargs: Dict[str, Any] = {}
+    img_to_save = image
+    if save_format == "JPEG":
+        if img_to_save.mode in ("RGBA", "LA", "P"):
+            img_to_save = img_to_save.convert("RGB")
+        save_kwargs = {"quality": 98, "subsampling": 0}
+    elif save_format == "WEBP":
+        save_kwargs = {"quality": 98, "lossless": False}
+    elif save_format == "PNG":
+        save_kwargs = {"compress_level": 3}
+    img_to_save.save(output_path, format=save_format, **save_kwargs)
+    return ext
+
+
+def _is_supported_image_upload(file: UploadFile) -> bool:
+    content_type = getattr(file, "content_type", "") or ""
+    if content_type.startswith("image/"):
+        return True
+    if file.filename:
+        return Path(file.filename).suffix.lower() in {
+            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"
+        }
+    return False
 
 @app.get("/api/progress/{session_id}")
 def get_progress(session_id: str):
@@ -373,6 +436,358 @@ async def batch_upscale(
         "error_count": len(errors),
         "results": results,
         "errors": errors
+    }
+
+
+@app.get("/api/inpaint/status")
+def get_inpaint_status():
+    """Trả về trạng thái mô hình Big-LaMa offline và tiến độ tải (nếu có)."""
+    model_status = get_inpaint_model_status(DEFAULT_INPAINT_MODEL_KEY)
+    return {
+        "model": model_status,
+        "download": dict(inpaint_download_state),
+        "hardware": get_device_info(),
+    }
+
+
+@app.post("/api/inpaint/download-model")
+async def api_download_inpaint_model():
+    """Tải mô hình Big-LaMa (~196MB) về thư mục models/ để dùng offline vĩnh viễn."""
+    status = get_inpaint_model_status(DEFAULT_INPAINT_MODEL_KEY)
+    if status["installed"]:
+        return {"success": True, "already_installed": True, "model": status}
+
+    with _inpaint_download_lock:
+        if inpaint_download_state["downloading"]:
+            return {
+                "success": True,
+                "downloading": True,
+                "download": dict(inpaint_download_state),
+                "model": status,
+            }
+        inpaint_download_state.update({
+            "downloading": True,
+            "pct": 0.0,
+            "downloaded_mb": 0.0,
+            "total_mb": status["expected_size_mb"],
+            "error": None,
+        })
+
+    def _on_dl_progress(pct: float, dl_mb: float, tot_mb: float):
+        inpaint_download_state["pct"] = pct
+        inpaint_download_state["downloaded_mb"] = dl_mb
+        inpaint_download_state["total_mb"] = tot_mb
+
+    try:
+        await asyncio.to_thread(download_inpaint_model, DEFAULT_INPAINT_MODEL_KEY, _on_dl_progress)
+        updated = get_inpaint_model_status(DEFAULT_INPAINT_MODEL_KEY)
+        inpaint_download_state.update({
+            "downloading": False,
+            "pct": 100.0,
+            "downloaded_mb": updated["actual_size_mb"],
+            "total_mb": updated["actual_size_mb"],
+            "error": None,
+        })
+        return {"success": True, "already_installed": False, "model": updated}
+    except Exception as exc:
+        inpaint_download_state["downloading"] = False
+        inpaint_download_state["error"] = str(exc)
+        logger.error("Lỗi khi tải Big-LaMa: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Không thể tải mô hình Big-LaMa: {exc}")
+
+
+@app.post("/api/inpaint")
+async def api_inpaint_single(
+    file: UploadFile = File(...),
+    mask_file: Optional[UploadFile] = File(None),
+    engine: str = Form("lama"),
+    mask_mode: str = Form("brush"),
+    corner: str = Form("bottom-right"),
+    corner_width_pct: float = Form(12.0),
+    corner_height_pct: float = Form(10.0),
+    corner_margin_x_pct: float = Form(0.0),
+    corner_margin_y_pct: float = Form(0.0),
+    corner_shape: str = Form("rect"),
+    mask_dilate: int = Form(8),
+    feather_px: int = Form(6),
+    output_format: str = Form("png"),
+    auto_upscale: bool = Form(False),
+    upscale_model_key: str = Form(DEFAULT_MODEL_KEY),
+    upscale_target_mode: str = Form("4k"),
+    upscale_color_mode: str = Form("ycbcr"),
+):
+    """Xóa dấu góc / vật thể và dựng lại chi tiết bằng Big-LaMa AI hoặc OpenCV."""
+    if not _is_supported_image_upload(file):
+        raise HTTPException(status_code=400, detail="Vui lòng tải lên tệp hình ảnh hợp lệ (PNG, JPG, WEBP,...)")
+
+    contents = await file.read()
+    try:
+        pil_image = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Không thể đọc file ảnh: {exc}")
+
+    w, h = pil_image.size
+    combined_mask = np.zeros((h, w), dtype=np.uint8)
+    mode_norm = (mask_mode or "brush").strip().lower()
+
+    if mode_norm in ("brush", "combined") and mask_file is not None:
+        mask_bytes = await mask_file.read()
+        if mask_bytes:
+            try:
+                mask_pil = Image.open(io.BytesIO(mask_bytes))
+                brush_mask = normalize_mask_array(mask_pil, (w, h))
+                combined_mask = np.maximum(combined_mask, brush_mask)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Không thể đọc mặt nạ xóa: {exc}")
+
+    if mode_norm in ("corner", "combined"):
+        try:
+            corner_mask = build_corner_mask(
+                w,
+                h,
+                corner=corner,
+                width_pct=corner_width_pct,
+                height_pct=corner_height_pct,
+                margin_x_pct=corner_margin_x_pct,
+                margin_y_pct=corner_margin_y_pct,
+                shape=corner_shape,
+            )
+            combined_mask = np.maximum(combined_mask, corner_mask)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    if not np.any(combined_mask):
+        raise HTTPException(
+            status_code=400,
+            detail="Chưa có vùng xóa nào được chọn. Hãy tô cọ lên vùng cần xóa hoặc bật chọn nhanh góc ảnh.",
+        )
+
+    session_id = uuid.uuid4().hex[:10]
+    original_stem = Path(file.filename or "image").stem or "image"
+    input_filename = f"{session_id}_inpaint_orig_{original_stem}.png"
+    pil_image.save(INPUTS_DIR / input_filename, format="PNG")
+
+    try:
+        res = await asyncio.to_thread(
+            _run_inpainter_with_gpu,
+            input_image=pil_image,
+            mask=combined_mask,
+            engine=engine,
+            mask_dilate=mask_dilate,
+            feather_px=feather_px,
+            allow_fallback=True,
+        )
+
+        final_image = res["image"]
+        total_elapsed = float(res["elapsed_seconds"])
+        upscaled = False
+        if auto_upscale:
+            up_res = await asyncio.to_thread(
+                _run_upscaler_with_gpu,
+                input_image=final_image,
+                model_key=upscale_model_key,
+                target_mode=upscale_target_mode,
+                color_mode=upscale_color_mode,
+            )
+            final_image = up_res["image"]
+            total_elapsed = round(total_elapsed + float(up_res["elapsed_seconds"]), 2)
+            upscaled = True
+
+        ext = (output_format or "png").lower()
+        if ext not in ("png", "jpg", "jpeg", "webp"):
+            ext = "png"
+        suffix = "clean_4k" if upscaled else "clean"
+        output_filename = f"{session_id}_{suffix}_{original_stem}.{ext}"
+        output_path = get_output_dir() / output_filename
+        _save_pil_image(final_image, output_path, ext)
+
+        out_w, out_h = final_image.size
+        file_size_mb = round(output_path.stat().st_size / (1024 * 1024), 2)
+
+        return {
+            "success": True,
+            "session_id": session_id,
+            "original_filename": file.filename,
+            "output_filename": output_filename,
+            "original_url": f"/files/inputs/{input_filename}",
+            "output_url": f"/files/outputs/{output_filename}",
+            "download_url": f"/api/download/{output_filename}",
+            "original_size": res["orig_size"],
+            "output_size": [out_w, out_h],
+            "resolution_label": f"{out_w} × {out_h}",
+            "output_filesize_mb": file_size_mb,
+            "elapsed_seconds": total_elapsed,
+            "engine_requested": res["engine_requested"],
+            "engine_used": res["engine_used"],
+            "fallback_reason": res["fallback_reason"],
+            "roi_count": res["roi_count"],
+            "mask_coverage_pct": res["mask_coverage_pct"],
+            "upscaled": upscaled,
+            "hardware": res["hardware"],
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Lỗi khi xóa vùng / inpaint ảnh: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Lỗi xử lý xóa vùng ảnh: {exc}")
+
+
+@app.post("/api/inpaint/batch")
+async def api_inpaint_batch(
+    files: List[UploadFile] = File(...),
+    mask_file: Optional[UploadFile] = File(None),
+    engine: str = Form("lama"),
+    use_box: bool = Form(True),
+    box_x_pct: Optional[float] = Form(None),
+    box_y_pct: Optional[float] = Form(None),
+    box_w_pct: Optional[float] = Form(None),
+    box_h_pct: Optional[float] = Form(None),
+    corner: str = Form("bottom-right"),
+    corner_width_pct: float = Form(12.0),
+    corner_height_pct: float = Form(10.0),
+    corner_margin_x_pct: float = Form(0.0),
+    corner_margin_y_pct: float = Form(0.0),
+    corner_shape: str = Form("rect"),
+    mask_dilate: int = Form(8),
+    feather_px: int = Form(6),
+    output_format: str = Form("png"),
+    auto_upscale: bool = Form(False),
+    upscale_model_key: str = Form(DEFAULT_MODEL_KEY),
+    upscale_target_mode: str = Form("4k"),
+    upscale_color_mode: str = Form("ycbcr"),
+):
+    """Xóa dấu góc / vùng chọn hàng loạt cho nhiều ảnh bằng khung kéo trực tiếp và/hoặc cọ bôi."""
+    if not files:
+        raise HTTPException(status_code=400, detail="Vui lòng chọn ít nhất 1 ảnh để xử lý hàng loạt.")
+
+    shared_brush_pil: Optional[Image.Image] = None
+    if mask_file is not None:
+        mask_bytes = await mask_file.read()
+        if mask_bytes:
+            try:
+                shared_brush_pil = Image.open(io.BytesIO(mask_bytes))
+                shared_brush_pil.load()
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Không thể đọc mặt nạ cọ bôi hàng loạt: {exc}")
+
+    if not use_box and shared_brush_pil is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Chưa có vùng xóa nào. Hãy kéo khung trực tiếp hoặc dùng cọ bôi lên ảnh mẫu.",
+        )
+
+    use_free_rect = (
+        box_x_pct is not None
+        and box_y_pct is not None
+        and box_w_pct is not None
+        and box_h_pct is not None
+    )
+
+    batch_start = time.time()
+    results = []
+    errors = []
+
+    for upload in files:
+        try:
+            if not _is_supported_image_upload(upload):
+                errors.append({"filename": upload.filename, "error": "Không phải tệp hình ảnh hợp lệ."})
+                continue
+
+            contents = await upload.read()
+            pil_image = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
+            w, h = pil_image.size
+            combined_mask = np.zeros((h, w), dtype=np.uint8)
+
+            if use_box:
+                if use_free_rect:
+                    box_mask = build_rect_mask(
+                        w,
+                        h,
+                        x_pct=box_x_pct,
+                        y_pct=box_y_pct,
+                        w_pct=box_w_pct,
+                        h_pct=box_h_pct,
+                        shape=corner_shape,
+                    )
+                else:
+                    box_mask = build_corner_mask(
+                        w,
+                        h,
+                        corner=corner,
+                        width_pct=corner_width_pct,
+                        height_pct=corner_height_pct,
+                        margin_x_pct=corner_margin_x_pct,
+                        margin_y_pct=corner_margin_y_pct,
+                        shape=corner_shape,
+                    )
+                combined_mask = np.maximum(combined_mask, box_mask)
+
+            if shared_brush_pil is not None:
+                brush_mask = normalize_mask_array(shared_brush_pil, (w, h))
+                combined_mask = np.maximum(combined_mask, brush_mask)
+
+            if not np.any(combined_mask):
+                errors.append({"filename": upload.filename, "error": "Mặt nạ xóa đang trống."})
+                continue
+
+            res = await asyncio.to_thread(
+                _run_inpainter_with_gpu,
+                input_image=pil_image,
+                mask=combined_mask,
+                engine=engine,
+                mask_dilate=mask_dilate,
+                feather_px=feather_px,
+                allow_fallback=True,
+            )
+
+            final_image = res["image"]
+            item_elapsed = float(res["elapsed_seconds"])
+            upscaled = False
+            if auto_upscale:
+                up_res = await asyncio.to_thread(
+                    _run_upscaler_with_gpu,
+                    input_image=final_image,
+                    model_key=upscale_model_key,
+                    target_mode=upscale_target_mode,
+                    color_mode=upscale_color_mode,
+                )
+                final_image = up_res["image"]
+                item_elapsed = round(item_elapsed + float(up_res["elapsed_seconds"]), 2)
+                upscaled = True
+
+            session_id = uuid.uuid4().hex[:8]
+            original_stem = Path(upload.filename or "batch_image").stem or "batch_image"
+            ext = (output_format or "png").lower()
+            if ext not in ("png", "jpg", "jpeg", "webp"):
+                ext = "png"
+            suffix = "clean_4k" if upscaled else "clean"
+            output_filename = f"{session_id}_{suffix}_{original_stem}.{ext}"
+            output_path = get_output_dir() / output_filename
+            _save_pil_image(final_image, output_path, ext)
+
+            out_w, out_h = final_image.size
+            results.append({
+                "filename": upload.filename,
+                "output_filename": output_filename,
+                "output_url": f"/files/outputs/{output_filename}",
+                "download_url": f"/api/download/{output_filename}",
+                "original_size": res["orig_size"],
+                "output_size": [out_w, out_h],
+                "elapsed_seconds": item_elapsed,
+                "engine_used": res["engine_used"],
+                "upscaled": upscaled,
+            })
+        except Exception as exc:
+            logger.error("Lỗi batch inpaint với %s: %s", upload.filename, exc, exc_info=True)
+            errors.append({"filename": upload.filename, "error": str(exc)})
+
+    return {
+        "success": True,
+        "processed_count": len(results),
+        "error_count": len(errors),
+        "total_elapsed_seconds": round(time.time() - batch_start, 2),
+        "results": results,
+        "errors": errors,
     }
 
 @app.post("/api/crop-downsize")
@@ -987,6 +1402,7 @@ def _render_material_snapshot(snapshot: Dict[str, Any], progress_callback, cance
         if snapshot.get("kind") == "preview":
             raise MaterialRenderError("Preview tự động hiện chỉ dùng Cycles; hãy chọn Corona cho render ảnh final.", 422)
         release_upscaler_model()
+        release_inpainter_model()
         if cancel_event.is_set():
             raise RenderJobCancelled("Render Corona đã bị hủy trong lúc chuẩn bị.")
         try:
@@ -998,6 +1414,7 @@ def _render_material_snapshot(snapshot: Dict[str, Any], progress_callback, cance
     try:
         with gpu_scheduler.acquire("material", cancel_event=cancel_event):
             release_upscaler_model()
+            release_inpainter_model()
             if cancel_event.is_set():
                 raise RenderJobCancelled("Render đã được hủy trong lúc chuẩn bị GPU.")
             if snapshot.get("kind") == "batch":
@@ -1325,6 +1742,7 @@ async def api_material_render_cycles(request: Request, payload: Dict[str, Any] =
         def render_legacy_job():
             with gpu_scheduler.acquire("material"):
                 release_upscaler_model()
+                release_inpainter_model()
                 return render_material_cycles(
                     material=material,
                     width=payload.get("width", 2048),
@@ -1658,4 +2076,19 @@ def index_page():
     html_file = STATIC_DIR / "index.html"
     if html_file.exists():
         return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
-    return HTMLResponse("<h1>AI 4K Image Upscaler is running</h1>")
+    return HTMLResponse("<h1>RenderPrep AI Studio is running</h1>")
+
+
+@app.post("/api/open-guide")
+def api_open_guide(request: Request, lang: str = "en"):
+    """Open the bundled illustrated User Guide in the system's default web browser."""
+    import webbrowser
+
+    safe_lang = "vi" if str(lang).lower() == "vi" else "en"
+    base = str(request.base_url).rstrip("/")
+    guide_url = f"{base}/static/guide/index.html?lang={safe_lang}"
+    try:
+        webbrowser.open(guide_url)
+    except Exception as exc:
+        logger.warning("Failed to launch default browser for guide: %s", exc)
+    return {"success": True, "url": guide_url}

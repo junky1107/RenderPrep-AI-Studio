@@ -65,6 +65,7 @@ const context = {
     sharedBump: null,
   },
   materialBumpDistanceMeters: () => 0.0008,
+  resolveMaterialMapUV: () => null,
   THREE: { RepeatWrapping: 1000 },
 };
 

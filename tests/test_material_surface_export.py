@@ -66,6 +66,27 @@ class MaterialSurfaceExportTests(unittest.TestCase):
         self.assertEqual(scene_uv["room_floor"]["base_color"]["rotation_degrees"], 90.0)
         self.assertEqual(scene_uv["room_wall"]["base_color"]["rotation_degrees"], 0.0)
 
+    def test_scene_floor_uv_rotation_overrides_the_default_orientation(self):
+        material = {
+            "id": "21386",
+            "params": {"tiling_u": 1.0, "tiling_v": 1.0},
+            "base_color": {"path": "oak.jpg"},
+            "surface": {"schema_version": 2, "mode": "flat", "maps": {
+                "base_color": {"enabled": True},
+            }},
+        }
+        surface = resolve_surface(material)
+
+        scene_uv = _resolve_surface_map_uvs(surface, {
+            "room": {
+                "room_repeat_u": 5,
+                "room_repeat_v": 0.75,
+                "floor_uv_rotation_degrees": 0.0,
+            },
+        })
+
+        self.assertEqual(scene_uv["room_floor"]["base_color"]["rotation_degrees"], 0.0)
+
     def test_corona_export_respects_map_mode_and_per_map_uv_settings(self):
         material = {
             "id": "21386",

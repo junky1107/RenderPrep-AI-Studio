@@ -3,9 +3,15 @@
 # Giữ mã nguồn siêu nhẹ (< 1MB) khi đẩy lên GitHub
 # ==========================================
 
-# 1. Thư mục Portable cục bộ (chứa Python & PyTorch CUDA ~4.7GB)
+# 1. Thư mục Portable cục bộ, dữ liệu runtime & gói nhị phân lớn
 Upgrade4K_Portable/
 portable_build/
+data/
+sample/
+node_modules/
+tools/material_pathtracer_build/node_modules/
+packaging/msix/*.exe
+packaging/msix/*.ico
 
 # 2. Các file trọng số mô hình AI (*.pth, *.onnx, *.safetensors)
 # (Hệ thống đã có cơ chế tự động tải từ HuggingFace khi chạy)

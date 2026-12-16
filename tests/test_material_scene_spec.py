@@ -33,6 +33,16 @@ class MaterialSceneSpecTests(unittest.TestCase):
         self.assertEqual(product["lights"]["key_size"], 2.5)
         self.assertEqual(product["lights"]["world_strength"], 0.2)
 
+    def test_corona_wood_preset_uses_soft_gi_lighting_for_room_and_sphere(self):
+        scene = resolve_scene_spec("wood_reference_v1")
+        lights = scene["lights"]
+
+        self.assertTrue(lights["link_main_lights_to_preview"])
+        self.assertEqual(lights["wall_wash"]["power"], 650.0)
+        self.assertEqual(lights["floor_wash"]["power"], 80.0)
+        self.assertEqual(lights["world_strength"], 0.12)
+        self.assertEqual(scene["material_response"]["roughness_multiplier"], 1.0)
+
     def test_aspect_and_camera_override_do_not_change_scene_geometry(self):
         base = resolve_scene_spec("wood_corner", aspect=1)
         camera = {"position": [1, 2, 4], "quaternion": [0, 0, 0, 1], "fov": 40}

@@ -12,10 +12,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PIL import Image
 
 from app import main as main_module
-from app.material_renderer import _build_render_provenance
+from app.material_renderer import _build_render_provenance, _resolve_cycles_roughness
 
 
 class MaterialRenderSettingsFlowTests(unittest.TestCase):
+    def test_cycles_roughness_uses_scene_calibration_without_changing_controls(self):
+        corona_wood = {"material_response": {"roughness_multiplier": 0.7}}
+        default_scene = {"material_response": {}}
+
+        self.assertAlmostEqual(_resolve_cycles_roughness(0.4, corona_wood), 0.28)
+        self.assertAlmostEqual(_resolve_cycles_roughness(0.4, default_scene), 0.4)
+        self.assertAlmostEqual(_resolve_cycles_roughness(0.0, corona_wood), 0.0)
+
     def test_render_snapshot_uses_frozen_settings_for_single_preview_and_batch(self):
         settings = {
             "schema_version": 1,
@@ -84,6 +92,8 @@ class MaterialRenderSettingsFlowTests(unittest.TestCase):
                 "noise": None,
                 "level": 1.0,
                 "roughness": 0.4,
+                "cycles_roughness": 0.28,
+                "cycles_roughness_multiplier": 0.7,
                 "bump_amount": 0.5,
                 "bump_distance_mm": 0.4,
                 "uv_crop_center_u": 0.68,
@@ -104,6 +114,9 @@ class MaterialRenderSettingsFlowTests(unittest.TestCase):
         self.assertEqual(provenance["quality"]["samples"], 512)
         self.assertEqual(provenance["material"]["params"]["uv_crop_center_u"], 0.68)
         self.assertEqual(provenance["material"]["params"]["uv_crop_size_v"], 0.3)
+        self.assertEqual(provenance["material"]["params"]["roughness"], 0.4)
+        self.assertEqual(provenance["material"]["params"]["cycles_roughness"], 0.28)
+        self.assertEqual(provenance["material"]["params"]["cycles_roughness_multiplier"], 0.7)
         self.assertEqual(provenance["worker"]["blender_version"], "4.5")
         self.assertNotIn(str(texture), encoded)
         self.assertEqual(len(provenance["snapshot_hash"]), 64)

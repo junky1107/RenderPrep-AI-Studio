@@ -1,0 +1,27 @@
+RenderPrep AI Studio v1.0 — Third-Party Open-Source Notices
+===========================================================
+
+This software includes or invokes the following open-source components:
+
+1. ONNX Runtime DirectML (Microsoft)
+   License: MIT License
+   https://github.com/microsoft/onnxruntime
+
+2. Real-ESRGAN & 4x-UltraSharp Model Weights
+   License: BSD-3-Clause License
+   https://github.com/xinntao/Real-ESRGAN
+
+3. LaMa / Big-LaMa (Large Mask Inpainting)
+   License: Apache License 2.0
+   https://github.com/advimman/lama
+
+4. Blender 4.5.14 LTS (Headless Cycles Render Runtime)
+   License: GNU General Public License v3.0 (GPLv3)
+   Executed as an independent external subprocess.
+   Full source code: https://www.blender.org/download/source-code/
+
+5. Python 3.10 Embeddable Distribution
+   License: Python Software Foundation License v2
+
+6. OpenCV, Pillow, NumPy, FastAPI, Uvicorn, Requests, Aiofiles, Three.js, JSZip
+   Licenses: Apache-2.0 / BSD / MIT Licenses

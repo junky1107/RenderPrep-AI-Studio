@@ -1,84 +1,117 @@
+"""ONNX Runtime DirectML 4K/8K AI Super-Resolution Engine.
+
+Runs on NVIDIA, AMD, and Intel DirectX 12 GPUs via DmlExecutionProvider
+with automatic CPUExecutionProvider fallback and zero PyTorch dependency.
+"""
+
+from __future__ import annotations
+
 import gc
-import time
 import logging
-from pathlib import Path
-import numpy as np
+import os
+import time
+from typing import Any, Dict, Optional
+
 import cv2
+import numpy as np
+import onnxruntime as ort
 from PIL import Image
-import torch
 
-from spandrel import ModelLoader
-from app.config import (
-    MODELS_DIR,
-    MODEL_REGISTRY,
-    DEFAULT_MODEL_KEY,
-    download_model,
-    get_device_info
-)
 from app.color_fix import apply_color_mode, compute_color_fidelity
+from app.config import (
+    DEFAULT_MODEL_KEY,
+    MODEL_REGISTRY,
+    download_model,
+    get_device_info,
+)
 
-logger = logging.getLogger("Upgrade4K.Upscaler")
+logger = logging.getLogger("RenderPrep.Upscaler")
+
 
 class AIUpscaler4K:
     def __init__(self):
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.current_model_key = None
-        self.model = None
-        self.model_scale = 4
+        self.current_model_key: Optional[str] = None
+        self.session: Optional[ort.InferenceSession] = None
+        self.input_name: str = "input"
+        self.model_scale: int = 4
         self.device_info = get_device_info()
-        logger.info(f"Khởi tạo AI Upscaler trên thiết bị: {self.device_info['status']}")
+        self.active_provider: str = "CPUExecutionProvider"
+        logger.info(f"Initialized ONNX Upscaler on: {self.device_info['status']}")
 
-    def load_model(self, model_key: str = DEFAULT_MODEL_KEY):
-        """Nạp model PyTorch thông qua Spandrel"""
+    def load_model(self, model_key: str = DEFAULT_MODEL_KEY) -> ort.InferenceSession:
+        """Load ONNX super-resolution model on DirectML GPU (fallback CPU)."""
         if model_key not in MODEL_REGISTRY:
             model_key = DEFAULT_MODEL_KEY
 
-        if self.current_model_key == model_key and self.model is not None:
-            return self.model
+        if self.current_model_key == model_key and self.session is not None:
+            return self.session
+
+        # Release previous model before loading a new one to keep GPU memory tight
+        if self.session is not None:
+            self.session = None
+            self.current_model_key = None
+            gc.collect()
 
         model_path = download_model(model_key)
-        logger.info(f"Đang nạp mô hình AI: {model_path.name}...")
+        logger.info(f"Loading ONNX model: {model_path.name}...")
+
+        so = ort.SessionOptions()
+        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        so.enable_mem_pattern = False  # Recommended for DirectML dynamic shapes
+        so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+
+        available = ort.get_available_providers()
+        preferred = (
+            ["DmlExecutionProvider", "CPUExecutionProvider"]
+            if "DmlExecutionProvider" in available
+            else ["CPUExecutionProvider"]
+        )
 
         try:
-            loader = ModelLoader(device=self.device)
-            loaded_model = loader.load_from_file(str(model_path))
-            
-            self.model = loaded_model.model
-            self.model.eval()
-            self.model_scale = getattr(loaded_model, "scale", 4)
-            self.current_model_key = model_key
-            logger.info(f"Đã nạp thành công mô hình {model_key} (Scale: {self.model_scale}x)")
-            return self.model
-        except Exception as e:
-            logger.error(f"Lỗi khi nạp model {model_key}: {e}")
-            raise RuntimeError(f"Không thể khởi động mô hình AI: {e}")
+            sess = ort.InferenceSession(str(model_path), sess_options=so, providers=preferred)
+        except Exception as exc:
+            logger.warning("DirectML session init failed (%s); falling back to CPU.", exc)
+            so_cpu = ort.SessionOptions()
+            so_cpu.intra_op_num_threads = max(1, os.cpu_count() or 4)
+            sess = ort.InferenceSession(
+                str(model_path), sess_options=so_cpu, providers=["CPUExecutionProvider"]
+            )
 
-    def _tiled_inference(self, img_tensor: torch.Tensor, tile_size: int = 256, tile_pad: int = 16, progress_callback=None) -> torch.Tensor:
-        """
-        Chia nhỏ ảnh thành các tile độc lập với đệm biên (tile_pad).
-        Xử lý từng tile trên GPU trong FP16 rồi gom về CPU RAM.
-        VRAM sử dụng tối đa < 400MB, tốc độ tăng gấp hàng chục lần, không bao giờ bị nghẽn VRAM.
-        """
-        batch, channel, height, width = img_tensor.shape
+        self.session = sess
+        self.input_name = sess.get_inputs()[0].name
+        self.model_scale = int(MODEL_REGISTRY[model_key].get("scale", 4))
+        self.current_model_key = model_key
+        active_list = sess.get_providers()
+        self.active_provider = active_list[0] if active_list else "CPUExecutionProvider"
+        logger.info(
+            f"Loaded ONNX model {model_key} (Scale: {self.model_scale}x, Provider: {self.active_provider})"
+        )
+        return self.session
+
+    def _run_tile(self, tile_nchw: np.ndarray) -> np.ndarray:
+        assert self.session is not None
+        out = self.session.run(None, {self.input_name: np.ascontiguousarray(tile_nchw, dtype=np.float32)})[0]
+        return out
+
+    def _tiled_inference(
+        self,
+        img_nchw: np.ndarray,
+        tile_size: int = 256,
+        tile_pad: int = 16,
+        progress_callback=None,
+    ) -> np.ndarray:
+        """Tile-based inference with overlap padding to eliminate seams and cap GPU VRAM."""
+        batch, channel, height, width = img_nchw.shape
         scale = self.model_scale
 
-        # Nếu ảnh nhỏ hơn hoặc bằng tile_size, xử lý trực tiếp
         if height <= tile_size and width <= tile_size:
             if progress_callback:
                 progress_callback(1, 1)
-            with torch.inference_mode():
-                tile_in = img_tensor.to(self.device)
-                if self.device.type == "cuda":
-                    with torch.amp.autocast("cuda", dtype=torch.float16):
-                        tile_out = self.model(tile_in)
-                else:
-                    tile_out = self.model(tile_in)
-                return tile_out.cpu()
+            return self._run_tile(img_nchw)
 
         output_h = height * scale
         output_w = width * scale
-        # Gom kết quả trên CPU RAM để không chiếm VRAM card màn hình
-        output = torch.zeros((batch, channel, output_h, output_w), dtype=torch.float32)
+        output = np.zeros((batch, channel, output_h, output_w), dtype=np.float32)
 
         tiles_x = (width + tile_size - 1) // tile_size
         tiles_y = (height + tile_size - 1) // tile_size
@@ -88,8 +121,7 @@ class AIUpscaler4K:
         for y in range(tiles_y):
             for x in range(tiles_x):
                 tile_idx += 1
-                
-                # Tọa độ vùng ảnh gốc
+
                 in_start_x = x * tile_size
                 in_end_x = min(in_start_x + tile_size, width)
                 in_start_y = y * tile_size
@@ -98,109 +130,81 @@ class AIUpscaler4K:
                 tile_w = in_end_x - in_start_x
                 tile_h = in_end_y - in_start_y
 
-                # Tọa độ có đệm (padding) để tránh đường viền giáp mí
                 pad_x0 = max(in_start_x - tile_pad, 0)
                 pad_x1 = min(in_end_x + tile_pad, width)
                 pad_y0 = max(in_start_y - tile_pad, 0)
                 pad_y1 = min(in_end_y + tile_pad, height)
 
-                # Độ lệch vùng đệm
                 offset_x = in_start_x - pad_x0
                 offset_y = in_start_y - pad_y0
 
-                # Cắt tile và nạp lên GPU
-                tile_in = img_tensor[:, :, pad_y0:pad_y1, pad_x0:pad_x1].to(self.device)
+                tile_in = img_nchw[:, :, pad_y0:pad_y1, pad_x0:pad_x1]
+                tile_out = self._run_tile(tile_in)
 
-                with torch.inference_mode():
-                    if self.device.type == "cuda":
-                        with torch.amp.autocast("cuda", dtype=torch.float16):
-                            tile_out = self.model(tile_in)
-                    else:
-                        tile_out = self.model(tile_in)
+                out_crop_x0 = offset_x * scale
+                out_crop_x1 = (offset_x + tile_w) * scale
+                out_crop_y0 = offset_y * scale
+                out_crop_y1 = (offset_y + tile_h) * scale
 
-                # Cắt bỏ phần padding trên output
-                out_tile_x0 = offset_x * scale
-                out_tile_x1 = out_tile_x0 + tile_w * scale
-                out_tile_y0 = offset_y * scale
-                out_tile_y1 = out_tile_y0 + tile_h * scale
+                out_start_x = in_start_x * scale
+                out_end_x = in_end_x * scale
+                out_start_y = in_start_y * scale
+                out_end_y = in_end_y * scale
 
-                valid_tile = tile_out[:, :, out_tile_y0:out_tile_y1, out_tile_x0:out_tile_x1].float().cpu()
-
-                # Ghi vào ảnh tổng
-                out_x0 = in_start_x * scale
-                out_x1 = in_end_x * scale
-                out_y0 = in_start_y * scale
-                out_y1 = in_end_y * scale
-
-                output[:, :, out_y0:out_y1, out_x0:out_x1] = valid_tile
+                output[:, :, out_start_y:out_end_y, out_start_x:out_end_x] = tile_out[
+                    :, :, out_crop_y0:out_crop_y1, out_crop_x0:out_crop_x1
+                ]
 
                 if progress_callback:
                     progress_callback(tile_idx, total_tiles)
 
-                if tile_idx % 5 == 0 or tile_idx == total_tiles:
-                    logger.info(f"Tiến độ AI Upscale: Tile {tile_idx}/{total_tiles} ({tile_idx/total_tiles*100:.0f}%)")
-
-        if self.device.type == "cuda":
-            torch.cuda.empty_cache()
-
         return output
 
-    def compute_target_dimensions(self, orig_w: int, orig_h: int, target_mode: str = "4k", custom_scale: float = 4.0) -> tuple:
-        """
-        Tính toán kích thước đích chính xác theo các chế độ:
-        - '4k': Cạnh dài đạt 3840px (Chuẩn UHD 4K) giữ đúng tỉ lệ gốc.
-        - '2k': Cạnh dài đạt 2560px (Chuẩn QHD 2K) giữ đúng tỉ lệ gốc.
-        - '4x': Nhân 4 lần kích thước ảnh gốc.
-        - '2x': Nhân 2 lần kích thước ảnh gốc.
-        - 'custom': Theo hệ số custom_scale tùy chọn.
-        """
-        target_mode = (target_mode or "4k").lower().strip()
+    def _enhance_glass_and_crystal(self, img_rgb: np.ndarray) -> np.ndarray:
+        """Crisp specular highlights & optical glass micro-contrast without color drift."""
+        ycrcb = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2YCrCb)
+        y, cr, cb = cv2.split(ycrcb)
+        y_float = y.astype(np.float32)
 
+        blur_micro = cv2.GaussianBlur(y_float, (0, 0), 1.0)
+        detail_micro = y_float - blur_micro
+
+        blur_edge = cv2.GaussianBlur(y_float, (0, 0), 2.5)
+        detail_edge = y_float - blur_edge
+
+        highlight_mask = np.clip((y_float - 175.0) / 80.0, 0.0, 1.0)
+        specular_boost = 1.0 + highlight_mask * 0.45
+
+        y_enhanced = y_float + (detail_micro * 0.42 + detail_edge * 0.18) * specular_boost
+        y_enhanced = np.clip(y_enhanced, 0, 255).astype(np.uint8)
+
+        merged = cv2.merge([y_enhanced, cr, cb])
+        return cv2.cvtColor(merged, cv2.COLOR_YCrCb2RGB)
+
+    def _compute_target_dimensions(
+        self, orig_w: int, orig_h: int, target_mode: str, custom_scale: float = 4.0
+    ):
+        max_dim = max(orig_w, orig_h)
         if target_mode == "8k":
-            TARGET_LONG_EDGE = 7680
-            if orig_w >= orig_h:
-                new_w = TARGET_LONG_EDGE
-                new_h = int(round(orig_h * (TARGET_LONG_EDGE / orig_w)))
-            else:
-                new_h = TARGET_LONG_EDGE
-                new_w = int(round(orig_w * (TARGET_LONG_EDGE / orig_h)))
-            return new_w, new_h
-
-        elif target_mode == "4k":
-            TARGET_LONG_EDGE = 3840
-            if orig_w >= orig_h:
-                new_w = TARGET_LONG_EDGE
-                new_h = int(round(orig_h * (TARGET_LONG_EDGE / orig_w)))
-            else:
-                new_h = TARGET_LONG_EDGE
-                new_w = int(round(orig_w * (TARGET_LONG_EDGE / orig_h)))
-            return new_w, new_h
-
-        elif target_mode == "2k":
-            TARGET_LONG_EDGE = 2560
-            if orig_w >= orig_h:
-                new_w = TARGET_LONG_EDGE
-                new_h = int(round(orig_h * (TARGET_LONG_EDGE / orig_w)))
-            else:
-                new_h = TARGET_LONG_EDGE
-                new_w = int(round(orig_w * (TARGET_LONG_EDGE / orig_h)))
-            return new_w, new_h
-
-        elif target_mode == "8x":
-            return orig_w * 8, orig_h * 8
-
-        elif target_mode == "4x":
+            target_max = 7680
+            scale_factor = target_max / max_dim
+            return int(round(orig_w * scale_factor)), int(round(orig_h * scale_factor))
+        if target_mode == "4k":
+            target_max = 3840
+            scale_factor = target_max / max_dim
+            return int(round(orig_w * scale_factor)), int(round(orig_h * scale_factor))
+        if target_mode == "2k":
+            target_max = 2560
+            scale_factor = target_max / max_dim
+            return int(round(orig_w * scale_factor)), int(round(orig_h * scale_factor))
+        if target_mode == "4x":
             return orig_w * 4, orig_h * 4
-
-        elif target_mode == "2x":
+        if target_mode == "2x":
             return orig_w * 2, orig_h * 2
-
-        elif target_mode == "custom":
-            factor = max(1.0, min(8.0, float(custom_scale or 4.0)))
-            return int(round(orig_w * factor)), int(round(orig_h * factor))
-
-        # Mặc định là 4K
-        return self.compute_target_dimensions(orig_w, orig_h, "4k")
+        if target_mode == "custom":
+            s = max(1.0, min(custom_scale, 8.0))
+            return int(round(orig_w * s)), int(round(orig_h * s))
+        return orig_w * 4, orig_h * 4
 
     def upscale(
         self,
@@ -210,50 +214,68 @@ class AIUpscaler4K:
         color_mode: str = "ycbcr",
         custom_scale: float = 4.0,
         tile_size: int = 256,
-        progress_callback = None,
-        glass_enhancement: bool = True
-    ) -> dict:
-        """
-        Hàm xử lý trọn gói: Nâng cấp AI -> Chuẩn hóa 4K -> Bảo toàn màu sắc tuyệt đối -> Tăng cường độ trong suốt thủy tinh
-        """
+        progress_callback=None,
+        glass_enhancement: bool = True,
+    ) -> Dict[str, Any]:
+        """Run full AI super-resolution + Zero Color Drift pipeline."""
         start_time = time.time()
+
+        if input_image.mode != "RGB":
+            input_image = input_image.convert("RGB")
+
+        orig_np = np.array(input_image)
+        orig_h, orig_w = orig_np.shape[:2]
+
+        target_w, target_h = self._compute_target_dimensions(orig_w, orig_h, target_mode, custom_scale)
+        logger.info(
+            f"Starting ONNX upscale: {orig_w}x{orig_h} -> {target_w}x{target_h} "
+            f"(Model: {model_key}, Target: {target_mode}, Glass: {glass_enhancement})"
+        )
+
         self.load_model(model_key)
 
-        # Chuyển ảnh PIL sang RGB numpy
-        orig_pil = input_image.convert("RGB")
-        orig_w, orig_h = orig_pil.size
-        orig_np = np.array(orig_pil)
+        work_np = orig_np
+        work_h, work_w = orig_h, orig_w
+        if max(work_w, work_h) > 2500 and target_mode == "4k":
+            pre_scale = 2000.0 / max(work_w, work_h)
+            work_w = int(work_w * pre_scale)
+            work_h = int(work_h * pre_scale)
+            work_np = cv2.resize(orig_np, (work_w, work_h), interpolation=cv2.INTER_AREA)
 
-        target_w, target_h = self.compute_target_dimensions(orig_w, orig_h, target_mode, custom_scale)
-        logger.info(f"Bắt đầu xử lý nâng cấp: {orig_w}x{orig_h} -> {target_w}x{target_h} (Model: {model_key}, Target: {target_mode}, Glass: {glass_enhancement})")
+        img_float = work_np.astype(np.float32) / 255.0
+        img_nchw = np.transpose(img_float, (2, 0, 1))[None, :, :, :]
 
-        # Chuẩn bị Tensor cho mô hình (lưu trên CPU)
-        img_float = orig_np.astype(np.float32) / 255.0
-        tensor_in = torch.from_numpy(img_float).permute(2, 0, 1).unsqueeze(0)
+        effective_tile = tile_size
+        if target_mode == "8k":
+            effective_tile = min(tile_size, 192)
 
-        # Thực thi mô hình siêu phân giải AI với cơ chế chia tile FP16 siêu tốc
-        tile_size_use = tile_size if tile_size in [256, 384, 512] else 256
-        tensor_out = self._tiled_inference(tensor_in, tile_size=tile_size_use, tile_pad=16, progress_callback=progress_callback)
+        out_nchw = self._tiled_inference(
+            img_nchw,
+            tile_size=effective_tile,
+            tile_pad=16,
+            progress_callback=progress_callback,
+        )
 
-        # Chuyển tensor kết quả về numpy uint8
-        tensor_out = torch.clamp(tensor_out, 0, 1)
-        sr_np = (tensor_out.squeeze(0).permute(1, 2, 0).numpy() * 255.0).round().astype(np.uint8)
+        sr_float = np.transpose(out_nchw[0], (1, 2, 0))
+        sr_rgb = np.clip(sr_float * 255.0, 0, 255).astype(np.uint8)
 
-        # Nếu kích thước AI ra chưa khớp chính xác target (ví dụ ảnh scale 4k cần đúng 3840px)
-        if sr_np.shape[1] != target_w or sr_np.shape[0] != target_h:
-            sr_np = cv2.resize(sr_np, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
+        sr_h, sr_w = sr_rgb.shape[:2]
+        if sr_w != target_w or sr_h != target_h:
+            interp = cv2.INTER_AREA if (sr_w > target_w or sr_h > target_h) else cv2.INTER_LANCZOS4
+            sr_rgb = cv2.resize(sr_rgb, (target_w, target_h), interpolation=interp)
 
-        # Áp dụng thuật toán bảo toàn màu sắc và tăng cường thủy tinh/pha lê
-        final_rgb = apply_color_mode(orig_np, sr_np, color_mode, glass_enhancement=glass_enhancement)
+        final_rgb = apply_color_mode(orig_np, sr_rgb, mode=color_mode)
 
-        # Tính toán chỉ số bảo toàn màu
+        if glass_enhancement:
+            final_rgb = self._enhance_glass_and_crystal(final_rgb)
+
         color_stats = compute_color_fidelity(orig_np, final_rgb)
-
         elapsed = time.time() - start_time
-        logger.info(f"Hoàn thành nâng cấp trong {elapsed:.2f}s | Độ bảo toàn màu: {color_stats['fidelity_percentage']}%")
+        logger.info(
+            f"Completed ONNX upscale in {elapsed:.2f}s | Color fidelity: {color_stats['fidelity_percentage']}%"
+        )
 
         final_pil = Image.fromarray(final_rgb)
-
         return {
             "image": final_pil,
             "orig_size": [orig_w, orig_h],
@@ -261,11 +283,12 @@ class AIUpscaler4K:
             "elapsed_seconds": round(elapsed, 2),
             "color_stats": color_stats,
             "model_used": model_key,
-            "color_mode": color_mode
+            "color_mode": color_mode,
         }
 
-# Singleton instance với cơ chế Lazy Loading
-_upscaler_instance = None
+
+_upscaler_instance: Optional[AIUpscaler4K] = None
+
 
 def get_upscaler() -> AIUpscaler4K:
     global _upscaler_instance
@@ -273,31 +296,23 @@ def get_upscaler() -> AIUpscaler4K:
         _upscaler_instance = AIUpscaler4K()
     return _upscaler_instance
 
+
 def release_upscaler_model() -> bool:
-    """Release an already loaded AI model so a material render can use the GPU."""
+    """Release the loaded ONNX upscaler session so Blender Cycles has full GPU memory."""
     instance = _upscaler_instance
-    if instance is None or instance.model is None:
+    if instance is None or instance.session is None:
         return False
 
-    instance.model = None
+    instance.session = None
     instance.current_model_key = None
     gc.collect()
-
-    if torch.cuda.is_available():
-        try:
-            torch.cuda.synchronize()
-        except Exception as exc:
-            logger.warning("Không thể đồng bộ CUDA trước khi nhả model upscale: %s", exc)
-        try:
-            torch.cuda.empty_cache()
-        except Exception as exc:
-            logger.warning("Không thể giải phóng cache CUDA của model upscale: %s", exc)
-
-    logger.info("Đã nhả model upscale khỏi bộ nhớ để ưu tiên render vật liệu.")
+    logger.info("Released ONNX upscaler session from GPU memory.")
     return True
 
+
 class _LazyUpscalerProxy:
-    def __getattr__(self, name):
+    def __getattr__(self, name: str):
         return getattr(get_upscaler(), name)
+
 
 upscaler_engine = _LazyUpscalerProxy()

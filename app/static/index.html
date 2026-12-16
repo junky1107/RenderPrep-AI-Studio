@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Studio AI 4K Upscaler — Chuẩn Màu & Siêu Chi Tiết</title>
+  <title>RenderPrep AI Studio v1.0 — Offline 4K/8K, Smart Eraser & 3D Materials</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M50 42V22a4 4 0 0 0-2-3.46l-14-8a4 4 0 0 0-4 0l-14 8A4 4 0 0 0 14 22v20a4 4 0 0 0 2 3.46l14 8a4 4 0 0 0 4 0l14-8A4 4 0 0 0 50 42z' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpolyline points='15 21 32 31 49 21' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3Cline x1='32' y1='53' x2='32' y2='31' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261030.4">
+  <link rel="stylesheet" href="/static/style.css?v=20261216.2">
 </head>
 <body>
   <!-- Màn hình khởi tạo tài nguyên AI khi mới mở máy chủ (Inline CSS chống vỡ layout do cache trình duyệt) -->
@@ -27,7 +28,7 @@
       </div>
 
       <div class="startup-header-text">
-        <h2 class="startup-brand-title" style="font-size: 20px; font-weight: 800; color: #fff; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 8px;">ULTRA<span class="gradient-text">4K</span> PRO STUDIO <span class="app-version-badge" style="font-size: 10px; padding: 2px 7px;">v1.3</span></h2>
+        <h2 class="startup-brand-title" style="font-size: 20px; font-weight: 800; color: #fff; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 8px;">RENDERPREP <span class="gradient-text">AI STUDIO</span> <span class="app-version-badge" style="font-size: 10px; padding: 2px 7px;">v1.0</span></h2>
         <p class="startup-brand-sub" style="font-size: 12.5px; color: #94a3b8; margin-bottom: 20px;">Đang Khởi Tạo Môi Trường AI Độc Lập...</p>
       </div>
 
@@ -106,64 +107,71 @@
         </div>
         <div class="logo-text">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <h1 style="margin: 0;">ULTRA<span class="gradient-text">4K</span> PRO</h1>
-            <span class="app-version-badge" id="appVersionBadge">v1.3</span>
+            <h1 style="margin: 0;">RENDERPREP <span class="gradient-text">AI STUDIO</span></h1>
+            <span class="app-version-badge" id="appVersionBadge">v1.0</span>
           </div>
-          <p class="subtitle">AI Super-Resolution • Zero Color Drift Studio</p>
+          <p class="subtitle" data-i18n-en="Offline 4K/8K Upscaler • Smart Eraser • 3D Material Studio" data-i18n-vi="Nâng Cấp 4K/8K • Xóa Vật Thể AI • Studio Vật Liệu 3D">Offline 4K/8K Upscaler • Smart Eraser • 3D Material Studio</p>
         </div>
       </div>
 
-      <!-- Hardware & Status bar -->
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <div class="output-folder-global-badge" onclick="promptChangeGlobalOutputDir()" title="Nhấn để đổi thư mục lưu ảnh (toàn hệ thống)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <!-- Hardware, Output & Language bar -->
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div class="output-folder-global-badge" onclick="promptChangeGlobalOutputDir()" title="Click to change output folder">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
           <span class="label">Lưu tại:</span>
           <span class="path-display" id="globalOutputFolderDisplay">outputs/</span>
-          <button type="button" class="btn-header-open" onclick="event.stopPropagation(); openOutputsFolder();" title="Mở thư mục trên máy tính">📂 Mở</button>
+          <button type="button" class="btn-header-open" onclick="event.stopPropagation(); openOutputsFolder();" title="Open output folder">📂 Mở</button>
         </div>
         <div class="hardware-badge" id="hardwareBadge">
           <span class="status-dot"></span>
           <span class="hw-text" id="hardwareStatus">Đang kiểm tra phần cứng...</span>
         </div>
+        <div class="lang-switch-pill" role="group" aria-label="Language switch">
+          <button type="button" id="btnLangEn" class="lang-pill-btn" aria-pressed="true" onclick="setAppLanguage('en')">EN</button>
+          <span class="lang-pill-divider" aria-hidden="true">|</span>
+          <button type="button" id="btnLangVi" class="lang-pill-btn" aria-pressed="false" onclick="setAppLanguage('vi')">VI</button>
+        </div>
+        <button type="button" class="btn-header-guide" onclick="openUserGuide()" title="Open illustrated User Guide" aria-label="User Guide">
+          <span aria-hidden="true">📖</span> <span data-i18n-en="Guide" data-i18n-vi="Hướng Dẫn">Guide</span>
+        </button>
+        <button type="button" class="btn-header-about" onclick="openAboutModal()" title="About &amp; Open-Source Licenses" aria-label="About and Open-Source Licenses">ⓘ</button>
       </div>
     </header>
 
-    <!-- Navigation Tabs -->
+    <!-- Navigation Tabs (5 clean unified tabs, calm studio styling) -->
     <div class="nav-tabs">
       <button class="tab-btn active" id="tabSingle" onclick="switchTab('single')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
           <circle cx="8.5" cy="8.5" r="1.5"></circle>
           <polyline points="21 15 16 10 5 21"></polyline>
         </svg>
-        Nâng Cấp Ảnh Đơn
-      </button>
-      <button class="tab-btn" id="tabBatch" onclick="switchTab('batch')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
-        </svg>
-        Xử Lý Hàng Loạt (Batch)
+        <span data-i18n-en="AI Upscale" data-i18n-vi="Nâng Cấp AI">AI Upscale</span>
       </button>
       <button class="tab-btn" id="tabCropDownsize" onclick="switchTab('crop-downsize')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M6 2v14a2 2 0 0 0 2 2h14"></path>
           <path d="M18 22V8a2 2 0 0 0-2-2H2"></path>
         </svg>
-        Crop & Downsize Chuẩn Mẫu
-        <span class="tab-pill-badge">Chuẩn Màu</span>
+        <span data-i18n-en="Crop & Downsize" data-i18n-vi="Crop & Downsize">Crop &amp; Downsize</span>
+      </button>
+      <button class="tab-btn" id="tabInpaint" onclick="switchTab('inpaint')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.4 2.8c.8-.8 2-.8 2.8 0L21 7.6c.8.8.8 2 0 2.8L11.4 20"></path>
+          <path d="M7.5 8.5l8 8"></path>
+        </svg>
+        <span data-i18n-en="Smart Eraser" data-i18n-vi="Xóa Vật Thể AI">Smart Eraser</span>
       </button>
       <button class="tab-btn" id="tabMaterial3D" onclick="switchTab('material-3d')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10"></circle>
           <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
           <path d="M2 12h20"></path>
         </svg>
-        Studio Vật Liệu 3D
-        <span class="tab-pill-badge" style="background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff;">V-Ray & Corona</span>
+        <span data-i18n-en="3D Material Studio" data-i18n-vi="Studio Vật Liệu 3D">3D Material Studio</span>
       </button>
       <button class="tab-btn" id="tabGallery" onclick="switchTab('gallery')">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <line x1="8" y1="6" x2="21" y2="6"></line>
           <line x1="8" y1="12" x2="21" y2="12"></line>
           <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -171,181 +179,139 @@
           <line x1="3" y1="12" x2="3.01" y2="12"></line>
           <line x1="3" y1="18" x2="3.01" y2="18"></line>
         </svg>
-        Lịch Sử Xuất Ảnh 4K
+        <span data-i18n-en="Output Gallery" data-i18n-vi="Lịch Sử Xuất Ảnh">Output Gallery</span>
       </button>
     </div>
 
-    <!-- MAIN VIEW: Single Image Upscaler -->
-    <main class="main-layout" id="viewSingle">
-      <!-- Left: Settings & Controls -->
-      <aside class="control-panel glass-card">
-        <div class="panel-section">
-          <h3 class="section-title">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-            </svg>
-            1. Mô Hình AI Siêu Phân Giải
+    <!-- MAIN VIEW: Unified AI Upscaler (Single + Batch in 1 screen) -->
+    <main class="main-layout compact-studio-layout" id="viewSingle">
+      <!-- Left: Compact 1-Screen Controls -->
+      <aside class="control-panel glass-card compact-upscale-panel">
+        <!-- Mode Switch: Single vs Batch -->
+        <div class="upscale-mode-bar" role="group" aria-label="Upscale mode">
+          <button type="button" id="btnUpscaleModeSingle" class="upscale-mode-btn active" aria-pressed="true" onclick="switchUpscaleSubMode('single')" data-i18n-en="Single Image" data-i18n-vi="Ảnh Đơn">Single Image</button>
+          <button type="button" id="btnUpscaleModeBatch" class="upscale-mode-btn" aria-pressed="false" onclick="switchUpscaleSubMode('batch')" data-i18n-en="Batch Queue" data-i18n-vi="Hàng Loạt">Batch Queue</button>
+        </div>
+
+        <!-- 1. Compact 2x2 Model Tiles with Hover Tooltips -->
+        <div class="panel-section compact-sec">
+          <h3 class="section-title compact-title">
+            <span data-i18n-en="1. AI Model" data-i18n-vi="1. Mô Hình AI">1. AI Model</span>
+            <span class="title-hint" data-i18n-en="Hover for details" data-i18n-vi="Di chuột xem chi tiết">Hover for details</span>
           </h3>
-          <div class="radio-group" id="modelSelection">
-            <label class="radio-card selected">
+          <div class="model-tiles-grid" id="modelSelection">
+            <label class="radio-card model-tile selected" title="4x-UltraSharp Pro: Crisp specular reflections, glass caustics, fine architectural &amp; wood grain detail without plastic smoothing.">
               <input type="radio" name="model" value="4x-ultrasharp" checked>
-              <div class="radio-content">
-                <div class="radio-header">
-                  <span class="radio-label">4x-UltraSharp Pro</span>
-                  <span class="tag-badge ultra">Thủy Tinh & Pha Lê</span>
-                </div>
-                <p class="radio-desc">Tái tạo hoàn hảo chất liệu thủy tinh, ánh lóa specular kim cương, khúc xạ nước sắc sảo, không bị đục nhựa.</p>
-              </div>
+              <span class="tile-name">4x-UltraSharp</span>
+              <span class="tile-meta" data-i18n-en="Glass &amp; Detail" data-i18n-vi="Thủy Tinh &amp; Nét">Glass &amp; Detail</span>
             </label>
-            <label class="radio-card">
+            <label class="radio-card model-tile" title="Real-ESRGAN x4+: Balanced restoration for photography, interiors, wood, fabrics, foliage, and portraits.">
               <input type="radio" name="model" value="realesrgan-x4plus">
-              <div class="radio-content">
-                <div class="radio-header">
-                  <span class="radio-label">Real-ESRGAN x4+</span>
-                  <span class="tag-badge">Ảnh Đời Thường</span>
-                </div>
-                <p class="radio-desc">Tối ưu ảnh phong cảnh, chân dung, đồ vật bằng gỗ, vải vóc, da người.</p>
-              </div>
+              <span class="tile-name">Real-ESRGAN x4+</span>
+              <span class="tile-meta" data-i18n-en="Photographic" data-i18n-vi="Ảnh Thực Tế">Photographic</span>
             </label>
-            <label class="radio-card">
+            <label class="radio-card model-tile" title="General v3 Fast: Ultra-fast lightweight inference (~3s) ideal for quick previews and JPEG compression cleanup.">
               <input type="radio" name="model" value="realesr-general-x4v3">
-              <div class="radio-content">
-                <div class="radio-header">
-                  <span class="radio-label">General v3 Fast</span>
-                  <span class="tag-badge fast">3s Siêu Tốc</span>
-                </div>
-                <p class="radio-desc">Tốc độ cực nhanh (3 giây), khử nhiễu nén nhẹ nhàng.</p>
-              </div>
+              <span class="tile-name">General v3 Fast</span>
+              <span class="tile-meta" data-i18n-en="Ultra Fast" data-i18n-vi="Siêu Tốc">Ultra Fast</span>
             </label>
-            <label class="radio-card">
+            <label class="radio-card model-tile" title="Real-ESRGAN Anime 6B: Sharp line-art reconstruction for 2D illustrations, sketches, and clean graphics.">
               <input type="radio" name="model" value="realesrgan-x4plus-anime">
-              <div class="radio-content">
-                <div class="radio-header">
-                  <span class="radio-label">Real-ESRGAN Anime</span>
-                  <span class="tag-badge anime">Nét Vẽ</span>
-                </div>
-                <p class="radio-desc">Tối ưu truyện tranh, anime, đồ họa 2D nét vẽ mịn màng.</p>
-              </div>
+              <span class="tile-name">Anime 6B</span>
+              <span class="tile-meta" data-i18n-en="2D &amp; Line Art" data-i18n-vi="Nét Vẽ 2D">2D &amp; Line Art</span>
             </label>
           </div>
         </div>
 
-        <div class="panel-section">
-          <div class="form-row" style="background: rgba(6, 182, 212, 0.08); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid rgba(6, 182, 212, 0.25);">
-            <div>
-              <div style="font-size: 13.5px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#06b6d4" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                Khúc Xạ Thủy Tinh & Pha Lê
-              </div>
-              <p style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Làm sắc vệt phản quang specular, đáy bình dày & khúc xạ nước</p>
-            </div>
-            <input type="checkbox" id="chkGlassMode" checked style="width: 22px; height: 22px; cursor: pointer; accent-color: var(--primary);">
-          </div>
-        </div>
+        <!-- Compact Glass Toggle -->
+        <label class="compact-toggle-row" for="chkGlassMode" title="Enhances specular micro-contrast on glass, crystal, water refraction, and metallic highlights without shifting color.">
+          <span class="compact-toggle-label" data-i18n-en="Glass &amp; Specular Detail Boost" data-i18n-vi="Tăng Nét Thủy Tinh &amp; Phản Quang">Glass &amp; Specular Detail Boost</span>
+          <input type="checkbox" id="chkGlassMode" checked>
+        </label>
 
-        <div class="panel-section">
-          <h3 class="section-title">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
-            </svg>
-            2. Chế Độ Bảo Toàn Màu Sắc
-          </h3>
-          <div class="color-mode-cards" id="colorModeSelection">
-            <label class="color-mode-card selected">
+        <!-- 2. Compact 3-Column Color Mode Tiles -->
+        <div class="panel-section compact-sec">
+          <h3 class="section-title compact-title" data-i18n-en="2. Color Preservation" data-i18n-vi="2. Bảo Toàn Màu Sắc">2. Color Preservation</h3>
+          <div class="color-tiles-grid" id="colorModeSelection">
+            <label class="color-mode-card color-tile selected" title="YCbCr Chroma Lock (Zero Color Drift): Locks 100% of original chroma channels; AI sharpens luminance only.">
               <input type="radio" name="color_mode" value="ycbcr" checked>
-              <div class="mode-info">
-                <div class="mode-title">
-                  <span class="mode-bullet pulse"></span>
-                  Khóa Màu YCbCr (Zero Color Shift)
-                </div>
-                <p class="mode-desc">Bảo toàn 100% màu sắc gốc bằng cách khóa sắc thái Chroma, AI chỉ tăng độ nét trên kênh sáng.</p>
-              </div>
+              <span class="tile-name" data-i18n-en="YCbCr Lock" data-i18n-vi="Khóa YCbCr">YCbCr Lock</span>
+              <span class="tile-meta" data-i18n-en="Zero Drift" data-i18n-vi="Chuẩn 100%">Zero Drift</span>
             </label>
-            <label class="color-mode-card">
+            <label class="color-mode-card color-tile" title="LAB Reinhard Balance: Matches mean color tone and contrast spread smoothly with the source image.">
               <input type="radio" name="color_mode" value="lab">
-              <div class="mode-info">
-                <div class="mode-title">
-                  <span class="mode-bullet"></span>
-                  Cân Bằng LAB Reinhard
-                </div>
-                <p class="mode-desc">Đồng bộ trung bình sắc thái và độ lệch chuẩn màu sắc hài hòa với ảnh gốc.</p>
-              </div>
+              <span class="tile-name" data-i18n-en="LAB Balance" data-i18n-vi="Cân LAB">LAB Balance</span>
+              <span class="tile-meta" data-i18n-en="Harmonized" data-i18n-vi="Hài Hòa">Harmonized</span>
             </label>
-            <label class="color-mode-card">
+            <label class="color-mode-card color-tile" title="Native AI Color: Allows the neural network to freely enhance contrast and saturation.">
               <input type="radio" name="color_mode" value="native">
-              <div class="mode-info">
-                <div class="mode-title">
-                  <span class="mode-bullet"></span>
-                  Màu Tự Nhiên AI (Native)
-                </div>
-                <p class="mode-desc">Cho phép mạng nơ-ron tự nâng cao màu sắc và độ tương phản.</p>
-              </div>
+              <span class="tile-name" data-i18n-en="Native AI" data-i18n-vi="Tự Nhiên AI">Native AI</span>
+              <span class="tile-meta" data-i18n-en="AI Auto" data-i18n-vi="Tự Nâng">AI Auto</span>
             </label>
           </div>
         </div>
 
-        <div class="panel-section">
-          <h3 class="section-title">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-            </svg>
-            3. Độ Phân Giải Mục Tiêu
-          </h3>
-          <div class="res-grid" style="grid-template-columns: repeat(3, 1fr);">
-            <button type="button" class="res-btn" data-res="8k" title="Nâng cấp siêu phân giải chuẩn 8K (Cạnh 7680px)">
-              <span class="res-main" style="color: #ec4899;">8K UHD</span>
-              <span class="res-sub">7680px Max</span>
+        <!-- 3. Target Resolution -->
+        <div class="panel-section compact-sec">
+          <h3 class="section-title compact-title" data-i18n-en="3. Target Resolution" data-i18n-vi="3. Độ Phân Giải">3. Target Resolution</h3>
+          <div class="res-grid compact-res-grid">
+            <button type="button" class="res-btn" data-res="8k" title="Upscale longest edge to 7680px (8K UHD)">
+              <span class="res-main">8K UHD</span>
+              <span class="res-sub">7680px</span>
             </button>
-            <button type="button" class="res-btn active" data-res="4k">
+            <button type="button" class="res-btn active" data-res="4k" title="Upscale longest edge to 3840px (4K UHD)">
               <span class="res-main">4K UHD</span>
-              <span class="res-sub">3840px Max</span>
+              <span class="res-sub">3840px</span>
             </button>
-            <button type="button" class="res-btn" data-res="2k">
+            <button type="button" class="res-btn" data-res="2k" title="Upscale longest edge to 2560px (2K QHD)">
               <span class="res-main">2K QHD</span>
-              <span class="res-sub">2560px Max</span>
+              <span class="res-sub">2560px</span>
             </button>
-            <button type="button" class="res-btn" data-res="8x" title="Phóng to gấp 8 lần kích thước gốc">
-              <span class="res-main" style="color: #ec4899;">Scale 8X</span>
-              <span class="res-sub">Gấp 8 Lần</span>
+            <button type="button" class="res-btn" data-res="8x" title="Multiply original dimensions by 8x">
+              <span class="res-main">Scale 8X</span>
+              <span class="res-sub" data-i18n-en="8× Size" data-i18n-vi="Gấp 8 Lần">8× Size</span>
             </button>
-            <button type="button" class="res-btn" data-res="4x">
+            <button type="button" class="res-btn" data-res="4x" title="Multiply original dimensions by 4x">
               <span class="res-main">Scale 4X</span>
-              <span class="res-sub">Gấp 4 Lần</span>
+              <span class="res-sub" data-i18n-en="4× Size" data-i18n-vi="Gấp 4 Lần">4× Size</span>
             </button>
-            <button type="button" class="res-btn" data-res="2x">
+            <button type="button" class="res-btn" data-res="2x" title="Multiply original dimensions by 2x">
               <span class="res-main">Scale 2X</span>
-              <span class="res-sub">Gấp 2 Lần</span>
+              <span class="res-sub" data-i18n-en="2× Size" data-i18n-vi="Gấp 2 Lần">2× Size</span>
             </button>
           </div>
         </div>
 
-        <div class="panel-section">
-          <div class="form-row">
-            <label class="form-label">Định dạng ảnh xuất:</label>
+        <!-- 4. Output Format -->
+        <div class="panel-section compact-sec">
+          <div class="form-row compact-format-row">
+            <label class="form-label" for="outputFormat" data-i18n-en="Format:" data-i18n-vi="Định dạng:">Format:</label>
             <select id="outputFormat" class="select-input">
-              <option value="png" selected>PNG (Lossless - Nét nhất)</option>
-              <option value="jpg">JPG (Chất lượng 98%)</option>
-              <option value="webp">WebP (Tối ưu dung lượng)</option>
+              <option value="png" selected>PNG (Lossless)</option>
+              <option value="jpg">JPG (98% Quality)</option>
+              <option value="webp">WebP (Compact)</option>
             </select>
           </div>
         </div>
 
-        <!-- Action Button -->
-        <button id="btnStartUpscale" class="btn-primary" disabled onclick="startSingleUpscale()">
+        <!-- Primary Action Buttons -->
+        <button id="btnStartUpscale" class="btn-primary compact-run-btn" disabled onclick="startSingleUpscale()">
           <span class="btn-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
             </svg>
           </span>
-          <span class="btn-text">BẮT ĐẦU NÂNG CẤP 4K</span>
+          <span class="btn-text" data-i18n-en="START AI UPSCALE" data-i18n-vi="BẮT ĐẦU NÂNG CẤP AI">START AI UPSCALE</span>
+        </button>
+        <button id="btnStartBatch" class="btn-primary compact-run-btn" style="display: none;" disabled onclick="startBatchProcessing()">
+          <span class="btn-text" data-i18n-en="START BATCH UPSCALE" data-i18n-vi="XỬ LÝ HÀNG LOẠT">START BATCH UPSCALE</span>
         </button>
       </aside>
 
-      <!-- Right: Workspace & Comparison Viewer -->
+      <!-- Right: Unified Single & Batch Viewer Workspace -->
       <section class="viewer-area">
+        <!-- Single Sub-Mode Container -->
+        <div id="upscaleSinglePane" class="upscale-pane">
         <!-- Upload Drop Zone (Shown when no image is selected) -->
         <div id="dropZone" class="drop-zone glass-card">
           <input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="handleFileSelected(event)">
@@ -481,6 +447,25 @@
               </div>
               <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" onclick="copyOutputsFolderPath()">Sao Chép Đường Dẫn</button>
             </div>
+          </div>
+        </div>
+        </div>
+
+        <!-- Batch Sub-Mode Container (Unified inside AI Upscale tab) -->
+        <div id="upscaleBatchPane" class="upscale-pane glass-card" style="display: none; padding: 18px; flex-direction: column; gap: 14px;">
+          <div class="upscale-batch-top">
+            <div>
+              <h2 style="font-size: 16px; font-weight: 700; margin-bottom: 3px;" data-i18n-en="Batch AI Upscale Queue" data-i18n-vi="Hàng Đợi Nâng Cấp AI Hàng Loạt">Batch AI Upscale Queue</h2>
+              <p style="font-size: 12.5px; color: var(--text-muted);" data-i18n-en="Uses the model, color lock, and target resolution selected on the left panel." data-i18n-vi="Áp dụng mô hình AI, chế độ màu và độ phân giải đang chọn ở cột bên trái.">Uses the model, color lock, and target resolution selected on the left panel.</p>
+            </div>
+            <div class="batch-actions" style="display: flex; gap: 8px; align-items: center;">
+              <input type="file" id="batchFileInput" multiple accept="image/*" style="display: none;" onchange="handleBatchSelected(event)">
+              <button type="button" class="btn-primary" style="padding: 8px 14px; font-size: 13px;" onclick="document.getElementById('batchFileInput').click()" data-i18n-en="📂 Select Images" data-i18n-vi="📂 Chọn Danh Sách Ảnh">📂 Select Images</button>
+              <button type="button" class="btn-secondary" style="padding: 8px 12px; font-size: 12.5px;" onclick="openOutputsFolder()" data-i18n-en="Open Output Folder" data-i18n-vi="Mở Thư Mục Lưu">Open Output Folder</button>
+            </div>
+          </div>
+          <div class="batch-grid" id="batchGrid" style="flex: 1; overflow-y: auto;">
+            <div class="empty-state" data-i18n-en="No images queued yet. Click Select Images above to add files." data-i18n-vi="Chưa có ảnh nào trong hàng đợi. Nhấn Chọn Danh Sách Ảnh ở trên.">No images queued yet. Click Select Images above to add files.</div>
           </div>
         </div>
       </section>
@@ -1373,6 +1358,7 @@
                 <span>Cảnh</span>
                 <select id="selMatScenePreset" onchange="changeMatScenePreset(this.value)" aria-label="Khung cảnh vật liệu">
                   <option value="wood_product_v1">Gỗ • ánh sáng sản phẩm</option>
+                  <option value="wood_reference_v1">Gỗ • đối chiếu Corona</option>
                   <option value="wood_corner">Góc phòng (cũ)</option>
                   <option value="studio">Studio</option>
                 </select>
@@ -1391,9 +1377,6 @@
 
             <!-- Center Group: Render & Lighting Controls (Icons only) -->
             <div class="vp-tb-group">
-              <button type="button" class="vp-icon-btn btn-rt-icon" id="btnToggleRealtime" onclick="toggleRealtimeRender()" title="Bật / Tắt GPU path tracing realtime trong viewport">
-                ⚡
-              </button>
               <button type="button" class="vp-icon-btn" id="btnToggleTurntable" onclick="toggleTurntable()" title="Bật / Tắt Tự Động Xoay Quả Cầu 360°">
                 💫
               </button>
@@ -1412,6 +1395,9 @@
 
             <!-- Render settings are opened on demand so the compact toolbar stays usable. -->
             <div class="vp-tb-group">
+              <button type="button" class="vp-preview-run-btn" id="btnToggleCyclesPreview" onclick="toggleMaterialCyclesPreview()" aria-pressed="false" aria-label="Render preview bằng Cycles" title="Bật Cycles preview; ảnh chỉ render sau khi nhấn nút này">
+                <span data-preview-icon aria-hidden="true">▶</span><span data-preview-label>Preview</span>
+              </button>
               <button type="button" class="vp-icon-btn btn-snapshot-4k" id="btnSnapshot4K" onclick="openMaterialRenderSettings('single')" title="Mở cài đặt render ảnh vật liệu">
                 ✨
               </button>
@@ -1506,15 +1492,15 @@
                   </label>
                   <label class="vp-render-setting">Tone mapping
                     <select id="renderViewTransform">
-                      <option value="AgX" selected>AgX</option>
-                      <option value="Standard">Standard</option>
+                      <option value="AgX">AgX</option>
+                      <option value="Standard" selected>Standard • tắt tone mapping</option>
                     </select>
                   </label>
                   <label class="vp-render-setting">Độ tương phản
                     <select id="renderLook">
                       <option value="AgX - Base Contrast">Cơ bản</option>
-                      <option value="AgX - Medium High Contrast" selected>Trung bình cao</option>
-                      <option value="None">Không áp look</option>
+                      <option value="AgX - Medium High Contrast">Trung bình cao</option>
+                      <option value="None" selected>Không áp look</option>
                     </select>
                   </label>
                   <label class="vp-render-setting">Phòng • lặp U
@@ -1726,28 +1712,315 @@
       </div>
     </section>
 
-    <!-- BATCH VIEW -->
-    <section class="batch-layout" id="viewBatch" style="display: none;">
-      <div class="batch-header glass-card">
-        <h2>Xử Lý Nâng Cấp Hàng Loạt Lên 4K</h2>
-        <p>Chọn cùng lúc nhiều ảnh để hệ thống tự động đưa vào hàng đợi xử lý tối ưu</p>
-        <div class="batch-actions">
-          <input type="file" id="batchFileInput" multiple accept="image/*" style="display: none;" onchange="handleBatchSelected(event)">
-          <button class="btn-primary" onclick="document.getElementById('batchFileInput').click()">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-            Chọn Danh Sách Ảnh
+    <!-- INPAINT STUDIO VIEW: Xóa Dấu Góc & Dựng Lại Vật Thể (Big-LaMa Offline) -->
+    <section class="inpaint-layout" id="viewInpaint" style="display: none;">
+      <div class="inpaint-submode-bar glass-card">
+        <div class="inpaint-submode-left">
+          <button type="button" id="btnInpaintSubSingle" class="inpaint-submode-btn active" aria-pressed="true" onclick="switchInpaintSubMode('single')">
+            🖌️ Ảnh Đơn (Cọ Tô & Chọn Góc)
           </button>
-          <button id="btnStartBatch" class="btn-secondary" disabled onclick="startBatchProcessing()">
-            Bắt Đầu Xử Lý Tất Cả
+          <button type="button" id="btnInpaintSubBatch" class="inpaint-submode-btn" aria-pressed="false" onclick="switchInpaintSubMode('batch')">
+            ⚡ Xóa Dấu Góc Hàng Loạt (Batch)
+          </button>
+        </div>
+        <div class="inpaint-submode-right">
+          <span id="inpaintModelBadge" class="inpaint-model-badge">Đang kiểm tra Big-LaMa...</span>
+          <button type="button" id="btnDownloadLamaModel" class="btn-micro green" style="display: none;" onclick="downloadBigLamaModel()">
+            ⬇️ Tải Big-LaMa (~196MB)
           </button>
         </div>
       </div>
-      <div class="batch-grid" id="batchGrid">
-        <div class="empty-state">Chưa có ảnh nào trong hàng đợi. Nhấn nút bên trên để chọn ảnh.</div>
+      <div id="inpaintModelDownloadProgress" class="inpaint-dl-bar glass-card" style="display: none;">
+        <div class="inpaint-dl-text" id="inpaintModelDownloadText">Đang tải mô hình Big-LaMa...</div>
+        <div class="inpaint-dl-track"><div class="inpaint-dl-fill" id="inpaintModelDownloadFill" style="width: 10%;"></div></div>
+      </div>
+
+      <div class="inpaint-body-grid">
+        <!-- Left Controls -->
+        <aside class="control-panel glass-card inpaint-control-panel">
+          <div class="panel-section compact-sec">
+            <h3 class="section-title compact-title" data-i18n-en="1. Reconstruction Engine" data-i18n-vi="1. Động Cơ Dựng Lại Ảnh">1. Reconstruction Engine</h3>
+            <div class="model-tiles-grid" id="inpaintEngineGroup">
+              <label class="radio-card model-tile selected" title="Big-LaMa ONNX Offline (~198MB): Reconstructs object edges, corners, wood grain, and textures seamlessly while leaving 100% of unmasked pixels untouched.">
+                <input type="radio" name="inpaint_engine" value="lama" checked>
+                <span class="tile-name">Big-LaMa AI</span>
+                <span class="tile-meta" data-i18n-en="Smart Offline" data-i18n-vi="Thông Minh">Smart Offline</span>
+              </label>
+              <label class="radio-card model-tile" title="OpenCV Pure Algorithm (0 MB): Instant mathematical inpainting best suited for flat walls, skies, and smooth backgrounds.">
+                <input type="radio" name="inpaint_engine" value="opencv">
+                <span class="tile-name">OpenCV Fast</span>
+                <span class="tile-meta" data-i18n-en="0 MB Instant" data-i18n-vi="0 MB Tức Thì">0 MB Instant</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="panel-section" id="inpaintMaskModeBlock">
+            <h3 class="section-title">2. Cách Chọn Vùng Cần Xóa</h3>
+            <div class="inpaint-mask-mode-row" role="group" aria-label="Chế độ chọn vùng xóa">
+              <button type="button" class="inpaint-mask-mode-btn active" data-mask-mode="brush" aria-pressed="true" onclick="setInpaintMaskMode('brush')">🖌️ Tô Cọ</button>
+              <button type="button" class="inpaint-mask-mode-btn" data-mask-mode="corner" aria-pressed="false" onclick="setInpaintMaskMode('corner')">📐 Chọn Góc</button>
+              <button type="button" class="inpaint-mask-mode-btn" data-mask-mode="combined" aria-pressed="false" onclick="setInpaintMaskMode('combined')">➕ Kết Hợp</button>
+            </div>
+          </div>
+
+          <div class="panel-section" id="inpaintBrushSettings">
+            <div class="inpaint-slider-row">
+              <div class="inpaint-slider-head">
+                <label for="inpaintBrushSize">Cỡ Cọ Tô (Phím [ / ])</label>
+                <span class="inpaint-slider-val" id="inpaintBrushSizeVal">36 px</span>
+              </div>
+              <input type="range" class="inpaint-range" id="inpaintBrushSize" min="6" max="140" step="2" value="36">
+            </div>
+          </div>
+
+          <div class="panel-section" id="inpaintCornerSettings" style="display: none;">
+            <h3 class="section-title">Khung Chọn Nhanh 4 Góc</h3>
+            <div class="inpaint-corner-grid" role="group" aria-label="Chọn góc cần xóa">
+              <button type="button" class="inpaint-corner-btn" data-corner="top-left" aria-pressed="false">↖ Trên-Trái</button>
+              <button type="button" class="inpaint-corner-btn" data-corner="top-right" aria-pressed="false">↗ Trên-Phải</button>
+              <button type="button" class="inpaint-corner-btn" data-corner="bottom-left" aria-pressed="false">↙ Dưới-Trái</button>
+              <button type="button" class="inpaint-corner-btn active" data-corner="bottom-right" aria-pressed="true">↘ Dưới-Phải</button>
+            </div>
+
+            <div class="inpaint-slider-row">
+              <div class="inpaint-slider-head">
+                <label for="inpaintCornerW">Chiều Rộng Vùng Góc</label>
+                <span class="inpaint-slider-val" id="inpaintCornerWVal">12%</span>
+              </div>
+              <input type="range" class="inpaint-range" id="inpaintCornerW" min="2" max="45" step="0.5" value="12">
+            </div>
+            <div class="inpaint-slider-row">
+              <div class="inpaint-slider-head">
+                <label for="inpaintCornerH">Chiều Cao Vùng Góc</label>
+                <span class="inpaint-slider-val" id="inpaintCornerHVal">10%</span>
+              </div>
+              <input type="range" class="inpaint-range" id="inpaintCornerH" min="2" max="45" step="0.5" value="10">
+            </div>
+            <div class="inpaint-slider-pair">
+              <div class="inpaint-slider-row">
+                <div class="inpaint-slider-head">
+                  <label for="inpaintCornerMX">Lề Ngang</label>
+                  <span class="inpaint-slider-val" id="inpaintCornerMXVal">0%</span>
+                </div>
+                <input type="range" class="inpaint-range" id="inpaintCornerMX" min="0" max="25" step="0.5" value="0">
+              </div>
+              <div class="inpaint-slider-row">
+                <div class="inpaint-slider-head">
+                  <label for="inpaintCornerMY">Lề Dọc</label>
+                  <span class="inpaint-slider-val" id="inpaintCornerMYVal">0%</span>
+                </div>
+                <input type="range" class="inpaint-range" id="inpaintCornerMY" min="0" max="25" step="0.5" value="0">
+              </div>
+            </div>
+            <div class="inpaint-inline-field">
+              <label for="inpaintCornerShape">Hình dạng khung:</label>
+              <select id="inpaintCornerShape" class="inpaint-select">
+                <option value="rect" selected>Chữ Nhật (Khuyên dùng)</option>
+                <option value="ellipse">Bo Tròn Oval</option>
+              </select>
+            </div>
+            <button type="button" id="btnStampCornerToMask" class="btn-secondary inpaint-stamp-btn" onclick="stampCornerPresetToMask()">
+              📌 Áp Khung Góc Vào Mặt Nạ Cọ Để Sửa Thêm
+            </button>
+          </div>
+
+          <div class="panel-section compact-sec">
+            <h3 class="section-title compact-title" data-i18n-en="3. Edge Blending &amp; Export" data-i18n-vi="3. Viền Ghép &amp; Xuất Ảnh">3. Edge Blending &amp; Export</h3>
+            <div class="inpaint-slider-pair">
+              <div class="inpaint-slider-row">
+                <div class="inpaint-slider-head">
+                  <label for="inpaintMaskDilate" title="Expands the mask slightly to eliminate faint halos around logos or edges." data-i18n-en="Expand" data-i18n-vi="Mở Rộng">Expand</label>
+                  <span class="inpaint-slider-val" id="inpaintMaskDilateVal">8 px</span>
+                </div>
+                <input type="range" class="inpaint-range" id="inpaintMaskDilate" min="0" max="24" step="1" value="8">
+              </div>
+              <div class="inpaint-slider-row">
+                <div class="inpaint-slider-head">
+                  <label for="inpaintFeatherPx" title="Smoothly blends reconstructed pixels along the mask boundary." data-i18n-en="Feather" data-i18n-vi="Mượt Viền">Feather</label>
+                  <span class="inpaint-slider-val" id="inpaintFeatherPxVal">6 px</span>
+                </div>
+                <input type="range" class="inpaint-range" id="inpaintFeatherPx" min="0" max="16" step="1" value="6">
+              </div>
+            </div>
+            <div class="inpaint-inline-field">
+              <label for="inpaintOutputFormat" data-i18n-en="Format:" data-i18n-vi="Định dạng:">Format:</label>
+              <select id="inpaintOutputFormat" class="inpaint-select">
+                <option value="png" selected>PNG (Lossless)</option>
+                <option value="jpg">JPG (98% Quality)</option>
+                <option value="webp">WEBP (Compact)</option>
+              </select>
+            </div>
+            <label class="compact-toggle-row" for="inpaintAutoUpscale" title="Erase the masked region first, then immediately run 4x-UltraSharp 4K upscaling so the texture blends seamlessly.">
+              <span class="compact-toggle-label" data-i18n-en="Auto-upscale to 4K after erasing" data-i18n-vi="Tự nâng cấp 4K ngay sau khi xóa">Auto-upscale to 4K after erasing</span>
+              <input type="checkbox" id="inpaintAutoUpscale">
+            </label>
+          </div>
+
+          <button type="button" id="btnStartInpaint" class="btn-primary inpaint-run-btn" disabled onclick="runSingleInpaint()">
+            ✨ Xóa & Dựng Lại Ảnh
+          </button>
+          <button type="button" id="btnStartInpaintBatch" class="btn-primary inpaint-run-btn" style="display: none;" disabled onclick="runBatchInpaint()">
+            🚀 Xóa Dấu Góc Hàng Loạt
+          </button>
+        </aside>
+
+        <!-- Right Interactive Workspace -->
+        <div class="inpaint-workspace glass-card">
+          <p id="inpaintLiveStatus" role="status" class="visually-hidden"></p>
+
+          <!-- Single Mode Workspace -->
+          <div id="inpaintSingleWorkspace" class="inpaint-single-ws">
+            <input type="file" id="inpaintFileInput" accept="image/*" style="display: none;">
+
+            <div id="inpaintDropZone" class="inpaint-dropzone" onclick="document.getElementById('inpaintFileInput').click()">
+              <div class="inpaint-drop-icon" aria-hidden="true">✨</div>
+              <h3>Kéo Thả Ảnh Cần Xóa Dấu Góc / Vật Thể Vào Đây</h3>
+              <p>Hỗ trợ PNG, JPG, WEBP — hoặc dán trực tiếp từ clipboard bằng <strong>Ctrl + V</strong></p>
+              <button type="button" class="btn-primary" onclick="event.stopPropagation(); document.getElementById('inpaintFileInput').click();">
+                📂 Chọn Ảnh Từ Máy Tính
+              </button>
+            </div>
+
+            <!-- Interactive Brush & Corner Canvas Editor -->
+            <div id="inpaintEditorWrap" class="inpaint-editor-wrap" style="display: none;">
+              <div class="inpaint-toolbar-row">
+                <div id="inpaintCanvasToolbar" class="inpaint-toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Công cụ tô vùng xóa" aria-controls="inpaintMaskCanvas">
+                  <div role="group" aria-label="Công cụ vẽ" class="inpaint-tool-group">
+                    <button type="button" id="btnInpaintToolBrush" class="inpaint-tool-btn" aria-pressed="true" title="Cọ tô vùng cần xóa" onclick="setInpaintCanvasTool('brush')">🖌️ Cọ Tô</button>
+                    <button type="button" id="btnInpaintToolEraser" class="inpaint-tool-btn" aria-pressed="false" title="Tẩy bớt vùng tô nhầm" onclick="setInpaintCanvasTool('eraser')">🧽 Tẩy</button>
+                  </div>
+                  <span role="separator" aria-orientation="vertical" class="inpaint-tool-sep"></span>
+                  <div role="group" aria-label="Lịch sử nét tô" class="inpaint-tool-group">
+                    <button type="button" class="inpaint-tool-btn" title="Hoàn tác nét gần nhất (Ctrl+Z)" onclick="undoInpaintMask()">↩ Hoàn Tác</button>
+                    <button type="button" class="inpaint-tool-btn" title="Xóa toàn bộ vùng đã tô" onclick="clearInpaintMask()">🗑️ Xóa Mask</button>
+                  </div>
+                  <span role="separator" aria-orientation="vertical" class="inpaint-tool-sep"></span>
+                  <div role="group" aria-label="Hiển thị và tệp" class="inpaint-tool-group">
+                    <button type="button" id="btnInpaintToggleMask" class="inpaint-tool-btn" aria-pressed="true" title="Bật/tắt hiển thị lớp tô đỏ" onclick="toggleInpaintMaskVisibility()">👁️ Hiện Mask</button>
+                    <button type="button" class="inpaint-tool-btn" title="Chọn ảnh khác" onclick="document.getElementById('inpaintFileInput').click()">📂 Đổi Ảnh</button>
+                  </div>
+                </div>
+                <span id="inpaintImageMetaLabel" class="inpaint-meta-label"></span>
+              </div>
+
+              <div class="inpaint-stage-outer">
+                <div id="inpaintStage" class="inpaint-stage">
+                  <canvas id="inpaintImageCanvas" class="inpaint-base-canvas"></canvas>
+                  <canvas id="inpaintMaskCanvas" class="inpaint-mask-canvas"></canvas>
+                  <div id="inpaintCornerPreviewBox" class="inpaint-corner-preview-box" style="display: none;">
+                    <span>Vùng xóa góc</span>
+                  </div>
+                  <div id="inpaintBrushCursor" class="inpaint-brush-cursor" style="display: none;"></div>
+                </div>
+                <div id="inpaintProcessingOverlay" class="inpaint-processing-overlay" style="display: none;">
+                  <div class="spinner-core"></div>
+                  <p id="inpaintProcessingText">Big-LaMa AI đang dựng lại vùng ảnh...</p>
+                </div>
+              </div>
+              <p class="inpaint-canvas-hint"
+                 data-i18n-en="Tip: Paint slightly past the object or corner edge so Big-LaMa removes faint halos cleanly. Press [ / ] to resize brush, Ctrl+Z to undo."
+                 data-i18n-vi="Mẹo: Tô phủ kín nhẹ ra ngoài dấu góc một chút để Big-LaMa xóa sạch cả viền mờ. Nhấn [ / ] để chỉnh cỡ cọ nhanh, Ctrl+Z để hoàn tác.">Tip: Paint slightly past the object or corner edge so Big-LaMa removes faint halos cleanly. Press [ / ] to resize brush, Ctrl+Z to undo.</p>
+            </div>
+
+            <!-- Result Before/After Comparison View -->
+            <div id="inpaintResultWrap" class="inpaint-result-wrap" style="display: none;">
+              <div class="inpaint-result-header">
+                <div class="inpaint-result-view-toggles" role="group" aria-label="Chế độ xem kết quả">
+                  <button type="button" id="btnInpaintViewCompare" class="inpaint-tool-btn" aria-pressed="true" onclick="setInpaintResultViewMode('compare')">⇔ So Sánh Trượt</button>
+                  <button type="button" id="btnInpaintViewAfter" class="inpaint-tool-btn" aria-pressed="false" onclick="setInpaintResultViewMode('after')">🖼️ Chỉ Xem Ảnh Đã Xóa</button>
+                  <button type="button" class="inpaint-tool-btn" onclick="backToInpaintEditor()">↩ Quay Lại Tô Lại</button>
+                </div>
+                <div id="inpaintResultStats" class="inpaint-result-stats"></div>
+              </div>
+
+              <div id="inpaintCompareStage" class="inpaint-compare-stage">
+                <img id="inpaintCompareBeforeImg" class="inpaint-compare-img" src="" alt="Ảnh gốc trước khi xóa dấu">
+                <div id="inpaintAfterClip" class="inpaint-after-clip">
+                  <img id="inpaintCompareAfterImg" class="inpaint-compare-img" src="" alt="Ảnh sau khi xóa và dựng lại góc">
+                </div>
+                <div id="inpaintCompareHandle" class="inpaint-compare-handle" aria-hidden="true">
+                  <span class="inpaint-compare-knob">↔</span>
+                </div>
+                <span class="inpaint-compare-tag left">TRƯỚC</span>
+                <span class="inpaint-compare-tag right">SAU KHI XÓA</span>
+              </div>
+
+              <div id="inpaintCompareRangeWrap" class="inpaint-compare-range-wrap">
+                <label for="inpaintCompareRange">Thanh kéo so sánh Trước / Sau:</label>
+                <input type="range" class="inpaint-range" id="inpaintCompareRange" min="0" max="100" step="1" value="50">
+              </div>
+
+              <div class="inpaint-result-actions">
+                <a id="btnInpaintDownloadResult" class="btn-primary" href="#" download="">⬇️ Tải Ảnh Đã Xóa</a>
+                <button type="button" class="btn-secondary" onclick="continueEditingInpaintResult()">🔁 Dùng Kết Quả Này Xóa Tiếp</button>
+                <button type="button" class="btn-secondary inpaint-send-4k-btn" onclick="sendInpaintResultToUpscaler()">🚀 Gửi Sang Nâng Cấp 4K</button>
+                <button type="button" class="btn-secondary" onclick="openOutputsFolder()">📂 Mở Thư Mục Lưu</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Batch Mode Workspace -->
+          <div id="inpaintBatchWorkspace" class="inpaint-batch-ws" style="display: none;">
+            <input type="file" id="inpaintBatchFileInput" multiple accept="image/*" style="display: none;">
+            <div id="inpaintBatchDropZone" class="inpaint-batch-dropzone" onclick="document.getElementById('inpaintBatchFileInput').click()">
+              <div>
+                <h3>Chọn Nhiều Ảnh AI Cùng Bị Dính Dấu Ở 1 Góc Cố Định</h3>
+                <p>Chỉnh vị trí & kích thước khung góc ở cột bên trái, kiểm tra trực tiếp trên ảnh mẫu bên dưới rồi chạy hàng loạt.</p>
+              </div>
+              <div class="inpaint-batch-drop-btns">
+                <button type="button" class="btn-primary" onclick="event.stopPropagation(); document.getElementById('inpaintBatchFileInput').click();">📂 Chọn Nhiều Ảnh</button>
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearInpaintBatchQueue();">🗑️ Xóa Hàng Đợi</button>
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openOutputsFolder();">📁 Mở Thư Mục Lưu</button>
+              </div>
+            </div>
+
+            <div id="inpaintBatchStatusBar" class="inpaint-batch-status" style="display: none;"></div>
+
+            <div id="inpaintBatchPreviewCard" class="inpaint-batch-preview-card" style="display: none;">
+              <div class="inpaint-batch-editor-header">
+                <div id="inpaintBatchToolbar" class="inpaint-toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Công cụ chọn vùng xóa hàng loạt">
+                  <div role="group" aria-label="Chế độ vẽ hàng loạt" class="inpaint-tool-group">
+                    <button type="button" id="btnBatchToolBox" class="inpaint-tool-btn" aria-pressed="true" title="Kéo chuột trực tiếp để khoanh khung hoặc kéo/co giãn khung hiện có" onclick="setInpaintBatchTool('box')">⬜ Kéo Khung</button>
+                    <button type="button" id="btnBatchToolBrush" class="inpaint-tool-btn" aria-pressed="false" title="Dùng cọ bôi trực tiếp lên vùng cần xóa cho toàn bộ lô ảnh" onclick="setInpaintBatchTool('brush')">🖌️ Tô Cọ</button>
+                    <button type="button" id="btnBatchToolEraser" class="inpaint-tool-btn" aria-pressed="false" title="Tẩy bớt nét cọ bôi" onclick="setInpaintBatchTool('eraser')">🧽 Tẩy</button>
+                  </div>
+                  <span role="separator" aria-orientation="vertical" class="inpaint-tool-sep"></span>
+                  <div role="group" aria-label="Quản lý vùng chọn hàng loạt" class="inpaint-tool-group">
+                    <button type="button" class="inpaint-tool-btn" title="Hoàn tác nét cọ gần nhất (Ctrl+Z)" onclick="undoInpaintBatchMask()">↩ Hoàn Tác</button>
+                    <button type="button" id="btnBatchToggleBox" class="inpaint-tool-btn" aria-pressed="true" title="Bật hoặc tắt khung hình chữ nhật" onclick="toggleInpaintBatchBox()">📦 Hiện Khung</button>
+                    <button type="button" class="inpaint-tool-btn" title="Xóa hết nét cọ đã bôi" onclick="clearInpaintBatchBrush()">🗑️ Xóa Cọ</button>
+                  </div>
+                </div>
+                <div class="inpaint-batch-nav">
+                  <button type="button" id="btnBatchPrevPreview" class="inpaint-tool-btn" title="Xem ảnh trước trong hàng đợi" onclick="stepInpaintBatchPreview(-1)">◀</button>
+                  <span class="inpaint-batch-preview-title" id="inpaintBatchCountLabel">Xem trước vùng xóa</span>
+                  <button type="button" id="btnBatchNextPreview" class="inpaint-tool-btn" title="Xem ảnh tiếp theo để kiểm tra khớp vị trí dấu" onclick="stepInpaintBatchPreview(1)">▶</button>
+                </div>
+              </div>
+              <div class="inpaint-batch-stage-outer">
+                <div id="inpaintBatchStage" class="inpaint-batch-preview-stage">
+                  <canvas id="inpaintBatchImageCanvas" class="inpaint-batch-base-canvas"></canvas>
+                  <canvas id="inpaintBatchMaskCanvas" class="inpaint-mask-canvas"></canvas>
+                  <div id="inpaintBatchCornerPreviewBox" class="inpaint-corner-preview-box interactive" style="display: none;">
+                    <span>Kéo để di chuyển</span>
+                    <div class="inpaint-resize-handle nw" data-handle="nw" aria-hidden="true"></div>
+                    <div class="inpaint-resize-handle ne" data-handle="ne" aria-hidden="true"></div>
+                    <div class="inpaint-resize-handle sw" data-handle="sw" aria-hidden="true"></div>
+                    <div class="inpaint-resize-handle se" data-handle="se" aria-hidden="true"></div>
+                  </div>
+                  <div id="inpaintBatchBrushCursor" class="inpaint-brush-cursor" style="display: none;"></div>
+                </div>
+              </div>
+              <p class="inpaint-canvas-hint"
+                 data-i18n-en="Quick tip: In Drag Box mode, drag directly over the target spot (or drag the 4 corner dots to resize). In Brush mode, paint directly — your selection applies to the whole batch!"
+                 data-i18n-vi="Mẹo nhanh: Ở chế độ Kéo Khung, giữ chuột kéo trực tiếp lên đúng chỗ dính dấu (hoặc kéo 4 chấm góc để co giãn). Ở chế độ Tô Cọ, bôi trực tiếp lên vết dấu — vùng chọn sẽ áp dụng cho cả lô ảnh!">Quick tip: In Drag Box mode, drag directly over the target spot (or drag the 4 corner dots to resize). In Brush mode, paint directly — your selection applies to the whole batch!</p>
+            </div>
+
+            <div id="inpaintBatchGrid" class="inpaint-batch-grid">
+              <div class="empty-state">Chưa chọn ảnh nào. Nhấn nút bên trên hoặc kéo thả nhiều ảnh AI vào đây.</div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1809,6 +2082,36 @@
     </div>
   </div>
 
+  <!-- About & Open-Source Licenses Modal -->
+  <div id="aboutStudioModal" class="about-modal" style="display: none;" onclick="closeAboutModal()">
+    <div class="about-modal-dialog glass-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+      <div class="about-modal-header">
+        <div>
+          <h2 id="aboutModalTitle">RenderPrep AI Studio <span class="app-version-badge">v1.0</span></h2>
+          <p data-i18n-en="100% Offline AI Upscaler, Smart Eraser &amp; 3D Material Studio" data-i18n-vi="Phần mềm nâng cấp 4K/8K, xóa vật thể AI &amp; Studio vật liệu 3D 100% Offline">100% Offline AI Upscaler, Smart Eraser &amp; 3D Material Studio</p>
+        </div>
+        <button type="button" class="btn-secondary" onclick="closeAboutModal()">✕ Close</button>
+      </div>
+      <div class="about-modal-body">
+        <p data-i18n-en="All AI processing runs locally on your Windows GPU via ONNX Runtime DirectML (NVIDIA, AMD, Intel) or CPU fallback. No images or personal data ever leave your computer." data-i18n-vi="Toàn bộ quá trình xử lý AI chạy cục bộ trên GPU Windows của bạn qua ONNX Runtime DirectML (NVIDIA, AMD, Intel) hoặc CPU. Không có ảnh hay dữ liệu nào bị gửi ra ngoài.">
+          All AI processing runs locally on your Windows GPU via ONNX Runtime DirectML (NVIDIA, AMD, Intel) or CPU fallback. No images or personal data ever leave your computer.
+        </p>
+        <h3 data-i18n-en="Open-Source Components &amp; Licenses" data-i18n-vi="Thành phần mã nguồn mở &amp; Giấy phép">Open-Source Components &amp; Licenses</h3>
+        <ul class="about-license-list">
+          <li><strong>ONNX Runtime DirectML</strong> — MIT License (Microsoft)</li>
+          <li><strong>4x-UltraSharp &amp; Real-ESRGAN Models</strong> — BSD-3-Clause License</li>
+          <li><strong>Big-LaMa (Large Mask Inpainting)</strong> — Apache-2.0 License</li>
+          <li><strong>Blender 4.5.14 LTS (Headless Cycles Runtime)</strong> — GNU GPLv3 (independent external subprocess)</li>
+          <li><strong>OpenCV, Pillow, NumPy, FastAPI, Uvicorn, Three.js, JSZip</strong> — Apache-2.0 / BSD / MIT Licenses</li>
+        </ul>
+      </div>
+      <div class="about-modal-footer">
+        <span data-i18n-en="Privacy Policy &amp; Support: github.com/junky1107/RenderPrep-AI-Studio" data-i18n-vi="Chính sách bảo mật &amp; Hỗ trợ: github.com/junky1107/RenderPrep-AI-Studio">Privacy Policy &amp; Support: github.com/junky1107/RenderPrep-AI-Studio</span>
+        <button type="button" class="btn-primary" onclick="closeAboutModal()">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- App Toast Notification -->
   <div id="appToast" class="app-toast" style="display: none;"></div>
 
@@ -1820,9 +2123,11 @@
   <script src="/static/studio/material-surface.js?v=20261030.1"></script>
   <script src="/static/studio/material-persistence.js?v=20261017.2"></script>
   <script src="/static/studio/material-camera-framing.js?v=20261018.1"></script>
-  <script src="/static/studio/render-settings.js?v=20261021.2"></script>
+  <script src="/static/studio/render-settings.js?v=20261031.1"></script>
   <script src="/static/studio/material-uv-mapping.js?v=20261021.3"></script>
   <script src="/static/studio/material-folder-upload.js?v=20261021.1"></script>
-  <script src="/static/app.js?v=20261030.2"></script>
+  <script src="/static/studio/inpaint-studio.js?v=20261216.2"></script>
+  <script src="/static/studio/i18n.js?v=20261216.2"></script>
+  <script src="/static/app.js?v=20261216.1"></script>
 </body>
 </html>

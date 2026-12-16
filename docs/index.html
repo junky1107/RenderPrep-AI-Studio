@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RenderPrep AI Studio — Offline 4K/8K Upscaler, Smart Eraser & 3D Material Studio</title>
+  <meta name="description" content="RenderPrep AI Studio v1.0 for Windows: 100% offline 4K/8K AI super-resolution with Zero Color Drift, Big-LaMa smart object & corner eraser, batch crop/downsize, and 3D PBR Material Studio for 3ds Max, Corona, V-Ray, SketchUp & D5.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M50 42V22a4 4 0 0 0-2-3.46l-14-8a4 4 0 0 0-4 0l-14 8A4 4 0 0 0 14 22v20a4 4 0 0 0 2 3.46l14 8a4 4 0 0 0 4 0l14-8A4 4 0 0 0 50 42z' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpolyline points='15 21 32 31 49 21' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3Cline x1='32' y1='53' x2='32' y2='31' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #080c14;
+      --surface: rgba(18, 26, 42, 0.85);
+      --border: rgba(255, 255, 255, 0.1);
+      --primary: #06b6d4;
+      --accent: #8b5cf6;
+      --emerald: #10b981;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 10%, rgba(6, 182, 212, 0.16), transparent 40%),
+                  radial-gradient(circle at 85% 90%, rgba(139, 92, 246, 0.16), transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: #38bdf8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    :focus-visible { outline: 2px solid #22d3ee; outline-offset: 3px; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 20, 0.82);
+      backdrop-filter: blur(14px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 0;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 800; font-size: 18px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      display: flex; align-items: center; justify-content: center;
+    }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: rgba(6, 182, 212, 0.18); border: 1px solid rgba(6, 182, 212, 0.45); color: #67e8f9;
+    }
+    nav { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    nav a { color: var(--muted); font-weight: 600; font-size: 14px; }
+    nav a:hover { color: var(--text); text-decoration: none; }
+    .lang-toggle {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 999px;
+      overflow: hidden; background: rgba(15, 23, 42, 0.8);
+    }
+    .lang-toggle button {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .lang-toggle button[aria-pressed="true"] {
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: #fff;
+    }
+    .hero { padding: 72px 0 48px; text-align: center; }
+    .hero h1 {
+      font-size: clamp(32px, 5vw, 52px);
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 18px;
+      background: linear-gradient(135deg, #ffffff 30%, #67e8f9 75%, #c4b5fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p { max-width: 740px; margin: 0 auto 28px; color: var(--muted); font-size: 17px; }
+    .cta-row { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 22px; border-radius: 12px; font-weight: 700; font-size: 14.5px;
+      border: 1px solid transparent; transition: transform 0.15s ease;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff; }
+    .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .pills { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+    .pill {
+      font-size: 12.5px; font-weight: 600; padding: 6px 13px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #6ee7b7;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px; padding: 28px 0 56px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 24px;
+    }
+    .card h2 { font-size: 18px; margin-bottom: 10px; color: #fff; }
+    .card p { font-size: 14px; color: var(--muted); }
+    .specs {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 28px; margin-bottom: 56px;
+    }
+    .specs h2 { font-size: 20px; margin-bottom: 14px; }
+    .specs ul { padding-left: 20px; color: var(--muted); display: grid; gap: 8px; font-size: 14.5px; }
+    footer {
+      border-top: 1px solid var(--border); padding: 28px 0 40px;
+      color: var(--muted); font-size: 13.5px;
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav-bar">
+      <a class="brand" href="index.html">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
+          </svg>
+        </span>
+        <span>RenderPrep AI Studio</span>
+        <span class="badge">v1.0</span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="index.html" data-en="Overview" data-vi="Tổng Quan">Overview</a>
+        <a href="guide.html" data-en="User Guide" data-vi="Hướng Dẫn">User Guide</a>
+        <a href="privacy.html" data-en="Privacy Policy" data-vi="Chính Sách Bảo Mật">Privacy Policy</a>
+        <a href="support.html" data-en="Support & Licenses" data-vi="Hỗ Trợ & Giấy Phép">Support & Licenses</a>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" id="btnLangEn" aria-pressed="true" onclick="setDocsLang('en')">EN</button>
+          <button type="button" id="btnLangVi" aria-pressed="false" onclick="setDocsLang('vi')">VI</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1 data-en="Offline AI Image Upscaler, Smart Eraser & 3D Material Studio"
+          data-vi="Nâng Cấp Ảnh 4K/8K, Xóa Vật Thể AI & Studio Vật Liệu 3D Offline">
+        Offline AI Image Upscaler, Smart Eraser & 3D Material Studio
+      </h1>
+      <p data-en="Built for architects, 3D artists, designers, and creators on Windows 10/11. Upscale to 4K/8K with Zero Color Drift, erase unwanted objects & corner artifacts in single or batch mode, prepare color-accurate textures, and export ready-to-render 3D materials — 100% locally on your GPU."
+         data-vi="Dành cho kiến trúc sư, 3D artist và nhà thiết kế trên Windows 10/11. Nâng cấp ảnh 4K/8K chuẩn màu tuyệt đối, xóa vật thể & dấu góc đơn lẻ hoặc hàng loạt bằng AI offline, cắt chuẩn màu và xuất thư viện vật liệu 3D — xử lý 100% trên máy của bạn.">
+        Built for architects, 3D artists, designers, and creators on Windows 10/11. Upscale to 4K/8K with Zero Color Drift, erase unwanted objects & corner artifacts in single or batch mode, prepare color-accurate textures, and export ready-to-render 3D materials — 100% locally on your GPU.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="support.html" data-en="System Requirements & Support" data-vi="Yêu Cầu Hệ Thống & Hỗ Trợ">System Requirements & Support</a>
+        <a class="btn btn-secondary" href="privacy.html" data-en="100% Offline Privacy Policy" data-vi="Chính Sách Bảo Mật 100% Offline">100% Offline Privacy Policy</a>
+      </div>
+      <div class="pills">
+        <span class="pill" data-en="100% Offline Processing" data-vi="Xử Lý 100% Offline">100% Offline Processing</span>
+        <span class="pill" data-en="DirectML GPU (NVIDIA / AMD / Intel)" data-vi="GPU DirectML (NVIDIA / AMD / Intel)">DirectML GPU (NVIDIA / AMD / Intel)</span>
+        <span class="pill" data-en="Zero Cloud Uploads" data-vi="Không Gửi Ảnh Lên Cloud">Zero Cloud Uploads</span>
+        <span class="pill" data-en="5 Bundled AI Models" data-vi="Tích Hợp Sẵn 5 Mô Hình AI">5 Bundled AI Models</span>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Core Features">
+      <article class="card">
+        <h2 data-en="4K / 8K Zero Color Drift Upscaling" data-vi="Nâng Cấp 4K / 8K Chuẩn Màu Tuyệt Đối">4K / 8K Zero Color Drift Upscaling</h2>
+        <p data-en="Includes 4x-UltraSharp, Real-ESRGAN x4+, Anime 6B, and General v3 ONNX models with YCbCr chroma locking and LAB Reinhard balancing so colors never shift."
+           data-vi="Tích hợp sẵn 4x-UltraSharp, Real-ESRGAN x4+, Anime 6B và General v3 chuẩn ONNX cùng cơ chế khóa màu YCbCr và cân bằng LAB để màu sắc không bị lệch.">
+          Includes 4x-UltraSharp, Real-ESRGAN x4+, Anime 6B, and General v3 ONNX models with YCbCr chroma locking and LAB Reinhard balancing so colors never shift.
+        </p>
+      </article>
+      <article class="card">
+        <h2 data-en="AI Smart Object & Corner Eraser" data-vi="Xóa Vật Thể & Dấu Góc Thông Minh">AI Smart Object & Corner Eraser</h2>
+        <p data-en="Powered by offline Big-LaMa Fourier Inpainting with ROI cropping and feathered blending. Brush-paint any spot or drag a box across an entire batch of images."
+           data-vi="Dùng mô hình Big-LaMa Inpainting offline với cắt vùng cục bộ thông minh. Tô cọ trực tiếp hoặc kéo khung áp dụng cho hàng loạt ảnh cùng lúc.">
+          Powered by offline Big-LaMa Fourier Inpainting with ROI cropping and feathered blending. Brush-paint any spot or drag a box across an entire batch of images.
+        </p>
+      </article>
+      <article class="card">
+        <h2 data-en="Batch Crop & Precision Downsize" data-vi="Crop & Downsize Chuẩn Mẫu">Batch Crop & Precision Downsize</h2>
+        <p data-en="Automatically generate full-resolution, 1:1 cropped, and Photoshop-grade quantized downsized outputs while preserving folder structures."
+           data-vi="Tự động xuất đồng thời bản gốc, bản cắt vuông 1:1 và bản giảm dung lượng chuẩn bảng lượng tử Photoshop, giữ nguyên cấu trúc thư mục.">
+          Automatically generate full-resolution, 1:1 cropped, and Photoshop-grade quantized downsized outputs while preserving folder structures.
+        </p>
+      </article>
+      <article class="card">
+        <h2 data-en="3D Material Studio & Exporter" data-vi="Studio Vật Liệu 3D & Xuất Thư Viện">3D Material Studio & Exporter</h2>
+        <p data-en="Interactive PBR preview, bundled Cycles path-traced reference rendering, and 1-click material library scripts for 3ds Max (Corona / V-Ray), SketchUp, and D5 Render."
+           data-vi="Xem trước PBR tương tác, render tham chiếu Cycles tích hợp sẵn và xuất kịch bản thư viện vật liệu cho 3ds Max (Corona / V-Ray), SketchUp và D5 Render.">
+          Interactive PBR preview, bundled Cycles path-traced reference rendering, and 1-click material library scripts for 3ds Max (Corona / V-Ray), SketchUp, and D5 Render.
+        </p>
+      </article>
+    </section>
+
+    <section class="specs">
+      <h2 data-en="System Requirements" data-vi="Yêu Cầu Hệ Thống">System Requirements</h2>
+      <ul>
+        <li data-en="OS: Windows 10 (version 1903+) or Windows 11 (64-bit / x64)." data-vi="Hệ điều hành: Windows 10 (1903 trở lên) hoặc Windows 11 64-bit (x64).">OS: Windows 10 (version 1903+) or Windows 11 (64-bit / x64).</li>
+        <li data-en="GPU: Any DirectX 12 compatible GPU (NVIDIA GeForce, AMD Radeon, or Intel Arc/Iris) via ONNX DirectML, with automatic CPU fallback." data-vi="Card đồ họa: Mọi GPU hỗ trợ DirectX 12 (NVIDIA, AMD, Intel) qua ONNX DirectML, tự động chuyển CPU khi không có GPU rời.">GPU: Any DirectX 12 compatible GPU (NVIDIA GeForce, AMD Radeon, or Intel Arc/Iris) via ONNX DirectML, with automatic CPU fallback.</li>
+        <li data-en="RAM: 8 GB minimum (16 GB recommended for 8K upscaling and 4K 3D material renders)." data-vi="RAM: Tối thiểu 8 GB (khuyến nghị 16 GB khi nâng cấp 8K và render vật liệu 3D 4K).">RAM: 8 GB minimum (16 GB recommended for 8K upscaling and 4K 3D material renders).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>&copy; 2026 RenderPrep AI Studio. All processing stays locally on your device.</span>
+    <span>
+      <a href="privacy.html">Privacy Policy</a> &middot;
+      <a href="support.html">Support &amp; Licenses</a>
+    </span>
+  </footer>
+
+  <script>
+    function setDocsLang(lang) {
+      document.documentElement.lang = lang;
+      document.getElementById("btnLangEn").setAttribute("aria-pressed", String(lang === "en"));
+      document.getElementById("btnLangVi").setAttribute("aria-pressed", String(lang === "vi"));
+      document.querySelectorAll("[data-en][data-vi]").forEach(function(el) {
+        el.textContent = el.getAttribute("data-" + lang);
+      });
+    }
+  </script>
+</body>
+</html>
