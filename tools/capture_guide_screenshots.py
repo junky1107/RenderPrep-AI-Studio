@@ -1,4 +1,4 @@
-"""Capture real 1440x900 product screenshots of all 5 RenderPrep AI Studio tabs for the User Guide."""
+"""Capture real 1440x900 product screenshots of all 6 RenderPrep AI Studio tabs for the User Guide."""
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ SHOTS = [
     ("tab-upscale.jpg", "/?lang=en&tab=single"),
     ("tab-crop.jpg", "/?lang=en&tab=crop-downsize"),
     ("tab-eraser.jpg", "/?lang=en&tab=inpaint"),
+    ("tab-convert-rename.jpg", "/?lang=en&tab=convert-rename"),
     ("tab-material3d.jpg", "/?lang=en&tab=material-3d"),
     ("tab-gallery.jpg", "/?lang=en&tab=gallery"),
 ]

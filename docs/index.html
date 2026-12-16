@@ -47,7 +47,8 @@
       gap: 16px;
       flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 800; font-size: 18px; }
+    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 800; font-size: 18px; text-decoration: none; }
+    .brand:hover { text-decoration: none; opacity: 0.9; color: var(--text); }
     .brand-icon {
       width: 36px; height: 36px; border-radius: 10px;
       background: linear-gradient(135deg, var(--primary), var(--accent));
@@ -157,7 +158,8 @@
         Built for architects, 3D artists, designers, and creators on Windows 10/11. Upscale to 4K/8K with Zero Color Drift, erase unwanted objects & corner artifacts in single or batch mode, prepare color-accurate textures, and export ready-to-render 3D materials — 100% locally on your GPU.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="support.html" data-en="System Requirements & Support" data-vi="Yêu Cầu Hệ Thống & Hỗ Trợ">System Requirements & Support</a>
+        <a class="btn btn-primary" href="guide.html" data-en="Illustrated User Guide (6 Tabs)" data-vi="Hướng Dẫn Sử Dụng Chi Tiết (6 Tab)">Illustrated User Guide (6 Tabs)</a>
+        <a class="btn btn-secondary" href="support.html" data-en="System Requirements & Support" data-vi="Yêu Cầu Hệ Thống & Hỗ Trợ">System Requirements & Support</a>
         <a class="btn btn-secondary" href="privacy.html" data-en="100% Offline Privacy Policy" data-vi="Chính Sách Bảo Mật 100% Offline">100% Offline Privacy Policy</a>
       </div>
       <div class="pills">
@@ -178,9 +180,16 @@
       </article>
       <article class="card">
         <h2 data-en="AI Smart Object & Corner Eraser" data-vi="Xóa Vật Thể & Dấu Góc Thông Minh">AI Smart Object & Corner Eraser</h2>
-        <p data-en="Powered by offline Big-LaMa Fourier Inpainting with ROI cropping and feathered blending. Brush-paint any spot or drag a box across an entire batch of images."
-           data-vi="Dùng mô hình Big-LaMa Inpainting offline với cắt vùng cục bộ thông minh. Tô cọ trực tiếp hoặc kéo khung áp dụng cho hàng loạt ảnh cùng lúc.">
-          Powered by offline Big-LaMa Fourier Inpainting with ROI cropping and feathered blending. Brush-paint any spot or drag a box across an entire batch of images.
+        <p data-en="Powered by offline Big-LaMa Fourier Inpainting with ROI cropping, folder-preserving batch processing, custom output naming (auto _1 conflict guard), and live per-image progress."
+           data-vi="Dùng mô hình Big-LaMa Inpainting offline, kéo khung hoặc tô cọ hàng loạt giữ nguyên thư mục đầu vào, tùy chọn tên file (tự thêm _1 nếu trùng) và thanh tiến trình chi tiết.">
+          Powered by offline Big-LaMa Fourier Inpainting with ROI cropping, folder-preserving batch processing, custom output naming (auto _1 conflict guard), and live per-image progress.
+        </p>
+      </article>
+      <article class="card">
+        <h2 data-en="Batch Convert Format & Rename" data-vi="Đổi Đuôi & Đổi Tên Ảnh Hàng Loạt">Batch Convert Format & Rename</h2>
+        <p data-en="Batch convert between JPG, PNG, WebP (lossless/lossy), BMP & TIFF with ICC lock, EXIF stripping, live Old → New rename preview, sequential numbering, and Vietnamese accent stripping."
+           data-vi="Đổi định dạng hàng loạt sang JPG, PNG, WebP, BMP, TIFF chuẩn màu ICC, xóa EXIF, xem trước Tên cũ → Tên mới, đánh số thứ tự và bỏ dấu tiếng Việt cho phần mềm 3D.">
+          Batch convert between JPG, PNG, WebP (lossless/lossy), BMP & TIFF with ICC lock, EXIF stripping, live Old → New rename preview, sequential numbering, and Vietnamese accent stripping.
         </p>
       </article>
       <article class="card">

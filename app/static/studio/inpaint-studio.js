@@ -19,6 +19,8 @@
     maskDilate: 8,
     featherPx: 6,
     outputFormat: "png",
+    namingMode: "keep", // "keep" | "suffix"
+    outputSuffix: "_clean",
     autoUpscale: false,
 
     // Single image data
@@ -36,7 +38,11 @@
 
     // Batch queue & interactive batch mask editor
     batchFiles: [],
+    batchItems: [], // { file, relDir, relPath, status, stepEn, stepVi, result, error }
     batchPreviewIdx: 0,
+    batchPreviewMeta: null,
+    batchProgressState: null,
+    batchStopRequested: false,
     batchTool: "box", // "box" | "brush" | "eraser"
     batchUseBox: true,
     batchBox: { left: 88, top: 90, width: 12, height: 10 }, // % coordinates (0..100)
@@ -684,6 +690,8 @@
       formData.append("mask_dilate", String(state.maskDilate));
       formData.append("feather_px", String(state.featherPx));
       formData.append("output_format", state.outputFormat);
+      formData.append("naming_mode", state.namingMode);
+      formData.append("output_suffix", state.outputSuffix || "_clean");
       formData.append("auto_upscale", state.autoUpscale ? "true" : "false");
 
       if (state.maskMode === "brush" || state.maskMode === "combined") {
@@ -936,10 +944,11 @@
   }
 
   function loadBatchPreviewAt(index, resetMask) {
-    if (!state.batchFiles.length) return;
-    const idx = ((index % state.batchFiles.length) + state.batchFiles.length) % state.batchFiles.length;
+    if (!state.batchItems.length) return;
+    const idx = ((index % state.batchItems.length) + state.batchItems.length) % state.batchItems.length;
     state.batchPreviewIdx = idx;
-    const file = state.batchFiles[idx];
+    const item = state.batchItems[idx];
+    const file = item.file;
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -977,19 +986,20 @@
         state.batchHasBrushStrokes = false;
       }
 
-      const countLabel = $("inpaintBatchCountLabel");
-      if (countLabel) {
-        countLabel.textContent = tr(
-          `Image ${idx + 1}/${state.batchFiles.length}: ${file.name} (${img.naturalWidth}×${img.naturalHeight})`,
-          `Ảnh ${idx + 1}/${state.batchFiles.length}: ${file.name} (${img.naturalWidth}×${img.naturalHeight})`
-        );
-      }
+      state.batchPreviewMeta = {
+        idx,
+        total: state.batchItems.length,
+        name: item.relPath || file.name,
+        w: img.naturalWidth,
+        h: img.naturalHeight,
+      };
+      renderBatchPreviewCountLabel();
       const previewCard = $("inpaintBatchPreviewCard");
       if (previewCard) previewCard.style.display = "flex";
       const prevBtn = $("btnBatchPrevPreview");
       const nextBtn = $("btnBatchNextPreview");
-      if (prevBtn) prevBtn.disabled = state.batchFiles.length <= 1;
-      if (nextBtn) nextBtn.disabled = state.batchFiles.length <= 1;
+      if (prevBtn) prevBtn.disabled = state.batchItems.length <= 1;
+      if (nextBtn) nextBtn.disabled = state.batchItems.length <= 1;
 
       updateBatchToolUI();
       updateCornerPreviewBoxes();
@@ -998,6 +1008,16 @@
     };
     img.onerror = () => URL.revokeObjectURL(url);
     img.src = url;
+  }
+
+  function renderBatchPreviewCountLabel() {
+    const countLabel = $("inpaintBatchCountLabel");
+    if (!countLabel || !state.batchPreviewMeta) return;
+    const m = state.batchPreviewMeta;
+    countLabel.textContent = tr(
+      `Image ${m.idx + 1}/${m.total}: ${m.name} (${m.w}×${m.h})`,
+      `Ảnh ${m.idx + 1}/${m.total}: ${m.name} (${m.w}×${m.h})`
+    );
   }
 
   function initBatchInteractiveEditor() {
@@ -1217,49 +1237,151 @@
     });
   }
 
-  function handleBatchFiles(fileList) {
-    const valid = Array.from(fileList || []).filter(
-      (f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(f.name)
-    );
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function handleBatchEntries(entries) {
+    const valid = (entries || []).filter((it) => it && it.file);
     if (valid.length === 0) {
       notify(tr("No valid image files found.", "Không tìm thấy tệp ảnh hợp lệ."), "warning");
       return;
     }
-    state.batchFiles = valid;
+    state.batchItems = valid.map((it) => ({
+      file: it.file,
+      relDir: it.relDir || "",
+      relPath: it.relPath || it.file.name,
+      status: "pending",
+      stepEn: "",
+      stepVi: "",
+      result: null,
+      error: null,
+    }));
+    state.batchFiles = state.batchItems.map((it) => it.file);
     state.batchPreviewIdx = 0;
+    state.batchProgressState = null;
+    renderBatchProgressBox();
     loadBatchPreviewAt(0, true);
     renderBatchQueueCards();
+
+    const folderLbl = window.StudioBatchHelpers
+      ? window.StudioBatchHelpers.summarizeFolderLabel(state.batchItems)
+      : "";
+    if (folderLbl) {
+      notify(
+        tr(
+          `Loaded ${state.batchItems.length} images from "${folderLbl}" → outputs/${folderLbl}/`,
+          `Đã nạp ${state.batchItems.length} ảnh từ "${folderLbl}" → outputs/${folderLbl}/`
+        ),
+        "info"
+      );
+    }
   }
 
-  function renderBatchQueueCards(resultsMap) {
+  function handleBatchFiles(fileList) {
+    const entries = window.StudioBatchHelpers
+      ? window.StudioBatchHelpers.normalizeFileListEntries(fileList)
+      : Array.from(fileList || [])
+          .filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(f.name))
+          .map((f) => ({ file: f, relDir: "", relPath: f.name }));
+    handleBatchEntries(entries);
+  }
+
+  function renderBatchProgressBox() {
+    const box = $("inpaintBatchProgressBox");
+    const statusLegacy = $("inpaintBatchStatusBar");
+    if (statusLegacy) statusLegacy.style.display = "none";
+    if (!box) return;
+    const p = state.batchProgressState;
+    if (!p) {
+      box.style.display = "none";
+      return;
+    }
+    box.style.display = "flex";
+    const titleEl = $("inpaintBatchProgressTitle");
+    const countEl = $("inpaintBatchProgressCount");
+    const barEl = $("inpaintBatchProgressBar");
+    const stepEl = $("inpaintBatchProgressStep");
+    const stopBtn = $("btnStopInpaintBatch");
+
+    if (titleEl) titleEl.textContent = tr(p.titleEn, p.titleVi);
+    if (countEl) {
+      const pct = Math.max(0, Math.min(100, Math.round(p.pct || 0)));
+      countEl.textContent = `${p.completed}/${p.total} (${pct}%)`;
+    }
+    if (barEl) {
+      barEl.max = 100;
+      barEl.value = Math.max(0, Math.min(100, Math.round(p.pct || 0)));
+    }
+    if (stepEl) stepEl.textContent = tr(p.stepEn, p.stepVi);
+    if (stopBtn) {
+      stopBtn.style.display = p.active ? "inline-flex" : "none";
+      stopBtn.disabled = Boolean(state.batchStopRequested);
+      stopBtn.textContent = state.batchStopRequested
+        ? tr("Stopping...", "Đang dừng...")
+        : tr("⏹ Stop", "⏹ Dừng");
+    }
+    box.classList.toggle("is-done", Boolean(p.finished && !p.hasError));
+    box.classList.toggle("is-error", Boolean(p.hasError));
+  }
+
+  function renderBatchQueueCards() {
     const grid = $("inpaintBatchGrid");
     if (!grid) return;
-    if (state.batchFiles.length === 0) {
-      grid.innerHTML = `<div class="empty-state">${tr("No images selected yet. Click above or drag & drop multiple images here.", "Chưa chọn ảnh nào. Nhấn nút bên trên hoặc kéo thả nhiều ảnh AI vào đây.")}</div>`;
+    if (state.batchItems.length === 0) {
+      grid.innerHTML = `<div class="empty-state">${tr("No images selected yet. Click above or drag & drop images / folder here.", "Chưa chọn ảnh nào. Nhấn nút bên trên hoặc kéo thả ảnh / thư mục vào đây.")}</div>`;
       return;
     }
     grid.innerHTML = "";
     const dlLabel = tr("⬇️ Download", "⬇️ Tải Về");
     const pendingLabel = tr("⏳ Ready to erase", "⏳ Sẵn sàng xóa vùng chọn");
-    state.batchFiles.forEach((f) => {
-      const done = resultsMap && resultsMap[f.name];
+    const stoppedLabel = tr("⏹ Stopped", "⏹ Đã dừng");
+
+    state.batchItems.forEach((item) => {
       const card = document.createElement("div");
-      card.className = "inpaint-batch-item";
-      if (done && done.error) {
+      card.className = `inpaint-batch-item status-${item.status}`;
+      const displayRel = item.relDir ? `${item.relDir}/${item.file.name}` : item.file.name;
+      const folderTag = item.relDir
+        ? `<div class="batch-folder-chip" title="outputs/${escapeHtml(item.relDir)}">📁 ${escapeHtml(item.relDir)}</div>`
+        : "";
+
+      if (item.status === "error") {
         card.innerHTML = `
-          <div class="inpaint-batch-item-name" title="${f.name}">${f.name}</div>
-          <div class="inpaint-batch-item-status error">✕ ${done.error}</div>
+          ${folderTag}
+          <div class="inpaint-batch-item-name" title="${escapeHtml(displayRel)}">${escapeHtml(item.file.name)}</div>
+          <div class="inpaint-batch-item-status error">✕ ${escapeHtml(item.error)}</div>
         `;
-      } else if (done) {
+      } else if (item.status === "done" && item.result) {
+        const done = item.result;
+        const outRel = done.output_rel_path || done.output_filename;
         card.innerHTML = `
-          <img src="${done.output_url}?t=${Date.now()}" alt="${done.output_filename}" class="inpaint-batch-thumb" onclick="openLightbox('${done.output_url}')">
-          <div class="inpaint-batch-item-name" title="${done.output_filename}">${done.output_filename}</div>
+          <img src="${done.output_url}?t=${Date.now()}" alt="${escapeHtml(done.output_filename)}" class="inpaint-batch-thumb" onclick="openLightbox('${done.output_url}')">
+          ${folderTag}
+          <div class="inpaint-batch-item-name" title="${escapeHtml(outRel)}">${escapeHtml(done.output_filename)}</div>
           <div class="inpaint-batch-item-meta">✓ ${done.elapsed_seconds}s • ${done.engine_used === "lama" ? "Big-LaMa" : "OpenCV"}${done.upscaled ? " + 4K" : ""}</div>
-          <a class="btn-secondary inpaint-batch-dl" href="${done.download_url}" download="${done.output_filename}">${dlLabel}</a>
+          <a class="btn-secondary inpaint-batch-dl" href="${done.download_url}" download="${escapeHtml(done.output_filename)}">${dlLabel}</a>
+        `;
+      } else if (item.status === "running") {
+        const stepLabel = tr(item.stepEn || "Processing...", item.stepVi || "Đang xử lý...");
+        card.innerHTML = `
+          ${folderTag}
+          <div class="inpaint-batch-item-name" title="${escapeHtml(displayRel)}">${escapeHtml(item.file.name)}</div>
+          <div class="inpaint-batch-item-status running">⚙️ ${escapeHtml(stepLabel)}</div>
+        `;
+      } else if (item.status === "stopped") {
+        card.innerHTML = `
+          ${folderTag}
+          <div class="inpaint-batch-item-name" title="${escapeHtml(displayRel)}">${escapeHtml(item.file.name)}</div>
+          <div class="inpaint-batch-item-status pending">${stoppedLabel}</div>
         `;
       } else {
         card.innerHTML = `
-          <div class="inpaint-batch-item-name" title="${f.name}">${f.name}</div>
+          ${folderTag}
+          <div class="inpaint-batch-item-name" title="${escapeHtml(displayRel)}">${escapeHtml(item.file.name)}</div>
           <div class="inpaint-batch-item-status pending">${pendingLabel}</div>
         `;
       }
@@ -1268,78 +1390,217 @@
   }
 
   async function runBatchInpaint() {
-    if (state.batchFiles.length === 0 || state.isBusy) return;
+    if (state.batchItems.length === 0 || state.isBusy) return;
     if (!state.batchUseBox && !state.batchHasBrushStrokes) {
       notify(tr("No mask selected. Drag a box or brush-paint on the sample image first.", "Chưa có vùng xóa nào. Hãy kéo khung hoặc bôi cọ lên ảnh mẫu trước."), "warning");
       return;
     }
+
     state.isBusy = true;
+    state.batchStopRequested = false;
     updateActionButtons();
-    const statusBox = $("inpaintBatchStatusBar");
-    if (statusBox) {
-      statusBox.style.display = "flex";
-      const eng = state.engine === "lama" ? "Big-LaMa AI" : "OpenCV";
-      statusBox.textContent = tr(
-        `Processing ${state.batchFiles.length} images with ${eng}...`,
-        `Đang xử lý ${state.batchFiles.length} ảnh bằng ${eng}...`
-      );
+
+    const total = state.batchItems.length;
+    const engLabel = state.engine === "lama" ? "Big-LaMa AI" : "OpenCV";
+    const batchStart = performance.now();
+    let processedCount = 0;
+    let errorCount = 0;
+
+    state.batchItems.forEach((it) => {
+      it.status = "pending";
+      it.stepEn = "";
+      it.stepVi = "";
+      it.result = null;
+      it.error = null;
+    });
+    renderBatchQueueCards();
+
+    let sharedMaskBlob = null;
+    if (state.batchHasBrushStrokes) {
+      sharedMaskBlob = await exportBinaryMaskBlobFromCanvas("inpaintBatchMaskCanvas", true);
     }
 
+    const rect = state.batchUseBox
+      ? (state.batchBoxCustom ? state.batchBox : computeCornerBoxPct())
+      : null;
+
+    const folderLbl = window.StudioBatchHelpers
+      ? window.StudioBatchHelpers.summarizeFolderLabel(state.batchItems)
+      : "";
+
+    const setProgress = (patch) => {
+      state.batchProgressState = Object.assign(
+        {
+          active: true,
+          completed: processedCount,
+          total,
+          pct: 0,
+          titleEn: `Smart Eraser (${engLabel}${state.autoUpscale ? " + 4K" : ""})`,
+          titleVi: `Xóa Vật Thể AI (${engLabel}${state.autoUpscale ? " + 4K" : ""})`,
+          stepEn: "",
+          stepVi: "",
+          finished: false,
+          hasError: false,
+        },
+        state.batchProgressState || {},
+        patch
+      );
+      renderBatchProgressBox();
+    };
+
     try {
-      const formData = new FormData();
-      state.batchFiles.forEach((f) => formData.append("files", f));
-      formData.append("engine", state.engine);
-      formData.append("use_box", state.batchUseBox ? "true" : "false");
-      if (state.batchUseBox) {
-        const rect = state.batchBoxCustom ? state.batchBox : computeCornerBoxPct();
-        formData.append("box_x_pct", String(rect.left.toFixed(2)));
-        formData.append("box_y_pct", String(rect.top.toFixed(2)));
-        formData.append("box_w_pct", String(rect.width.toFixed(2)));
-        formData.append("box_h_pct", String(rect.height.toFixed(2)));
-      }
-      formData.append("corner", state.corner);
-      formData.append("corner_width_pct", String(state.cornerW));
-      formData.append("corner_height_pct", String(state.cornerH));
-      formData.append("corner_margin_x_pct", String(state.cornerMX));
-      formData.append("corner_margin_y_pct", String(state.cornerMY));
-      formData.append("corner_shape", state.cornerShape);
-      formData.append("mask_dilate", String(state.maskDilate));
-      formData.append("feather_px", String(state.featherPx));
-      formData.append("output_format", state.outputFormat);
-      formData.append("auto_upscale", state.autoUpscale ? "true" : "false");
-
-      if (state.batchHasBrushStrokes) {
-        const maskBlob = await exportBinaryMaskBlobFromCanvas("inpaintBatchMaskCanvas", true);
-        if (maskBlob) {
-          formData.append("mask_file", maskBlob, "batch_mask.png");
+      for (let i = 0; i < total; i++) {
+        if (state.batchStopRequested) {
+          for (let j = i; j < total; j++) {
+            state.batchItems[j].status = "stopped";
+          }
+          break;
         }
+
+        const item = state.batchItems[i];
+        const sessionId = `inp_${Date.now().toString(36)}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+        item.status = "running";
+        item.stepEn = state.autoUpscale ? `Step 1/2: Erasing (${engLabel})...` : `Erasing (${engLabel})...`;
+        item.stepVi = state.autoUpscale ? `Bước 1/2: Xóa vùng chọn (${engLabel})...` : `Đang xóa vùng chọn (${engLabel})...`;
+        renderBatchQueueCards();
+
+        const basePct = (i / total) * 100;
+        const perItemSpan = 100 / total;
+        setProgress({
+          completed: i,
+          pct: basePct + perItemSpan * 0.08,
+          stepEn: `Image ${i + 1}/${total} (${item.file.name}) — ${item.stepEn}`,
+          stepVi: `Ảnh ${i + 1}/${total} (${item.file.name}) — ${item.stepVi}`,
+        });
+
+        const pollTimer = setInterval(async () => {
+          try {
+            const pRes = await fetch(`/api/progress/${sessionId}`);
+            if (!pRes.ok) return;
+            const pData = await pRes.json();
+            const itemFrac = Math.max(0, Math.min(1, (pData.pct || 0) / 100));
+            let sEn = item.stepEn;
+            let sVi = item.stepVi;
+            if (pData.step === "inpainting") {
+              sEn = state.autoUpscale ? `Step 1/2: Erasing (${engLabel})...` : `Erasing (${engLabel})...`;
+              sVi = state.autoUpscale ? `Bước 1/2: Xóa vùng chọn (${engLabel})...` : `Đang xóa vùng chọn (${engLabel})...`;
+            } else if (pData.step === "upscaling") {
+              const tileTxt = pData.total > 1 ? ` (${pData.current}/${pData.total})` : "";
+              sEn = `Step 2/2: Upscaling 4K${tileTxt}...`;
+              sVi = `Bước 2/2: Nâng cấp 4K${tileTxt}...`;
+            } else if (pData.step === "saving") {
+              sEn = "Saving output file...";
+              sVi = "Đang lưu tệp đầu ra...";
+            }
+            item.stepEn = sEn;
+            item.stepVi = sVi;
+            setProgress({
+              completed: i,
+              pct: basePct + perItemSpan * itemFrac,
+              stepEn: `Image ${i + 1}/${total} (${item.file.name}) — ${sEn}`,
+              stepVi: `Ảnh ${i + 1}/${total} (${item.file.name}) — ${sVi}`,
+            });
+          } catch (_) {}
+        }, 400);
+
+        try {
+          const formData = new FormData();
+          formData.append("file", item.file);
+          formData.append("engine", state.engine);
+          formData.append("mask_mode", "combined");
+          formData.append("use_box", state.batchUseBox ? "true" : "false");
+          if (state.batchUseBox && rect) {
+            formData.append("box_x_pct", String(rect.left.toFixed(2)));
+            formData.append("box_y_pct", String(rect.top.toFixed(2)));
+            formData.append("box_w_pct", String(rect.width.toFixed(2)));
+            formData.append("box_h_pct", String(rect.height.toFixed(2)));
+          }
+          formData.append("corner", state.corner);
+          formData.append("corner_width_pct", String(state.cornerW));
+          formData.append("corner_height_pct", String(state.cornerH));
+          formData.append("corner_margin_x_pct", String(state.cornerMX));
+          formData.append("corner_margin_y_pct", String(state.cornerMY));
+          formData.append("corner_shape", state.cornerShape);
+          formData.append("mask_dilate", String(state.maskDilate));
+          formData.append("feather_px", String(state.featherPx));
+          formData.append("output_format", state.outputFormat);
+          formData.append("naming_mode", state.namingMode);
+          formData.append("output_suffix", state.outputSuffix || "_clean");
+          formData.append("rel_dir", item.relDir || "");
+          formData.append("auto_upscale", state.autoUpscale ? "true" : "false");
+          formData.append("client_session_id", sessionId);
+          formData.append("save_input_preview", "false");
+
+          if (sharedMaskBlob) {
+            formData.append("mask_file", sharedMaskBlob, "batch_mask.png");
+          }
+
+          const res = await fetch("/api/inpaint", { method: "POST", body: formData });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || tr("Processing failed", "Xử lý thất bại"));
+
+          item.status = "done";
+          item.result = data;
+          processedCount++;
+        } catch (err) {
+          item.status = "error";
+          item.error = err.message || String(err);
+          errorCount++;
+        } finally {
+          clearInterval(pollTimer);
+        }
+
+        renderBatchQueueCards();
+        setProgress({
+          completed: i + 1,
+          pct: ((i + 1) / total) * 100,
+        });
       }
 
-      const res = await fetch("/api/inpaint/batch", { method: "POST", body: formData });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || tr("Batch processing failed", "Xử lý hàng loạt thất bại"));
-
-      const map = {};
-      (data.results || []).forEach((r) => { map[r.filename] = r; });
-      (data.errors || []).forEach((e) => { map[e.filename] = { error: e.error }; });
-      renderBatchQueueCards(map);
-
-      if (statusBox) {
-        statusBox.textContent = tr(
-          `✓ Completed ${data.processed_count}/${state.batchFiles.length} images in ${data.total_elapsed_seconds}s (Errors: ${data.error_count}). Saved to outputs!`,
-          `✓ Hoàn tất ${data.processed_count}/${state.batchFiles.length} ảnh trong ${data.total_elapsed_seconds}s (Lỗi: ${data.error_count}). Đã lưu trong thư mục outputs!`
+      const elapsed = ((performance.now() - batchStart) / 1000).toFixed(1);
+      const outDest = folderLbl ? `outputs/${folderLbl}/` : "outputs/";
+      if (state.batchStopRequested) {
+        setProgress({
+          active: false,
+          finished: true,
+          hasError: errorCount > 0,
+          completed: processedCount + errorCount,
+          stepEn: `⏹ Stopped: ${processedCount}/${total} completed in ${elapsed}s (Errors: ${errorCount}) → ${outDest}`,
+          stepVi: `⏹ Đã dừng: hoàn tất ${processedCount}/${total} ảnh trong ${elapsed}s (Lỗi: ${errorCount}) → ${outDest}`,
+        });
+        notify(
+          tr(`Stopped batch after ${processedCount}/${total} images.`, `Đã dừng sau ${processedCount}/${total} ảnh.`),
+          "warning"
+        );
+      } else {
+        setProgress({
+          active: false,
+          finished: true,
+          hasError: errorCount > 0,
+          completed: total,
+          pct: 100,
+          stepEn: `✓ Completed ${processedCount}/${total} images in ${elapsed}s (Errors: ${errorCount}) → Saved to ${outDest}`,
+          stepVi: `✓ Hoàn tất ${processedCount}/${total} ảnh trong ${elapsed}s (Lỗi: ${errorCount}) → Đã lưu tại ${outDest}`,
+        });
+        notify(
+          tr(`Erased ${processedCount}/${total} images in ${elapsed}s!`, `Đã xóa xong ${processedCount}/${total} ảnh (${elapsed}s)!`),
+          errorCount > 0 ? "warning" : "success"
         );
       }
-      notify(
-        tr(`Erased ${data.processed_count} images in ${data.total_elapsed_seconds}s!`, `Đã xóa xong ${data.processed_count} ảnh (${data.total_elapsed_seconds}s)!`),
-        "success"
-      );
     } catch (err) {
-      if (statusBox) statusBox.textContent = tr(`✕ Error: ${err.message}`, `✕ Lỗi: ${err.message}`);
+      setProgress({
+        active: false,
+        finished: true,
+        hasError: true,
+        stepEn: `✕ Error: ${err.message}`,
+        stepVi: `✕ Lỗi: ${err.message}`,
+      });
       notify(tr(`Batch error: ${err.message}`, `Lỗi xử lý hàng loạt: ${err.message}`), "error");
     } finally {
       state.isBusy = false;
+      state.batchStopRequested = false;
       updateActionButtons();
+      renderBatchProgressBox();
     }
   }
 
@@ -1409,9 +1670,16 @@
         zone.classList.remove("dragover");
       });
     });
-    zone.addEventListener("drop", (e) => {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        onFiles(e.dataTransfer.files);
+    zone.addEventListener("drop", async (e) => {
+      if (e.dataTransfer) {
+        if (zoneId === "inpaintBatchDropZone" && window.StudioBatchHelpers) {
+          const entries = await window.StudioBatchHelpers.extractDroppedImageEntries(e.dataTransfer);
+          if (entries.length > 0) handleBatchEntries(entries);
+          return;
+        }
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          onFiles(e.dataTransfer.files);
+        }
       }
     });
   }
@@ -1468,6 +1736,18 @@
       });
     }
 
+    const namingModeSel = $("inpaintNamingMode");
+    const suffixRow = $("inpaintSuffixRow");
+    const suffixInput = $("inpaintOutputSuffix");
+    const syncInpaintNamingUI = () => {
+      if (namingModeSel) state.namingMode = namingModeSel.value || "keep";
+      if (suffixInput) state.outputSuffix = suffixInput.value || "_clean";
+      if (suffixRow) suffixRow.style.display = state.namingMode === "suffix" ? "flex" : "none";
+    };
+    if (namingModeSel) namingModeSel.addEventListener("change", syncInpaintNamingUI);
+    if (suffixInput) suffixInput.addEventListener("input", () => { state.outputSuffix = suffixInput.value; });
+    syncInpaintNamingUI();
+
     const autoUpChk = $("inpaintAutoUpscale");
     if (autoUpChk) {
       autoUpChk.addEventListener("change", () => {
@@ -1497,6 +1777,15 @@
     const batchInput = $("inpaintBatchFileInput");
     if (batchInput) {
       batchInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handleBatchFiles(e.target.files);
+          e.target.value = "";
+        }
+      });
+    }
+    const batchFolderInput = $("inpaintBatchFolderInput");
+    if (batchFolderInput) {
+      batchFolderInput.addEventListener("change", (e) => {
         if (e.target.files && e.target.files.length > 0) {
           handleBatchFiles(e.target.files);
           e.target.value = "";
@@ -1558,6 +1847,9 @@
     refreshInpaintStatus();
     window.addEventListener("renderprep:langchange", () => {
       refreshInpaintStatus();
+      renderBatchPreviewCountLabel();
+      renderBatchProgressBox();
+      renderBatchQueueCards();
     });
   }
 
@@ -1583,6 +1875,11 @@
   window.downloadBigLamaModel = downloadBigLamaModel;
   window.runSingleInpaint = runSingleInpaint;
   window.runBatchInpaint = runBatchInpaint;
+  window.stopInpaintBatch = () => {
+    if (!state.isBusy) return;
+    state.batchStopRequested = true;
+    renderBatchProgressBox();
+  };
   window.setInpaintResultViewMode = setResultViewMode;
   window.backToInpaintEditor = backToInpaintEditor;
   window.continueEditingInpaintResult = continueEditingResult;
@@ -1593,8 +1890,12 @@
   window.clearInpaintBatchBrush = clearInpaintBatchBrush;
   window.stepInpaintBatchPreview = (delta) => loadBatchPreviewAt(state.batchPreviewIdx + delta, false);
   window.clearInpaintBatchQueue = () => {
+    if (state.isBusy) return;
     state.batchFiles = [];
+    state.batchItems = [];
     state.batchPreviewIdx = 0;
+    state.batchPreviewMeta = null;
+    state.batchProgressState = null;
     state.batchUndoStack = [];
     state.batchHasBrushStrokes = false;
     state.batchBoxCustom = false;
@@ -1602,6 +1903,7 @@
     if (card) card.style.display = "none";
     const statusBox = $("inpaintBatchStatusBar");
     if (statusBox) statusBox.style.display = "none";
+    renderBatchProgressBox();
     renderBatchQueueCards();
     updateCornerPreviewBoxes();
     updateActionButtons();

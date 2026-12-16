@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261216.2">
+  <link rel="stylesheet" href="/static/style.css?v=20261216.3">
 </head>
 <body>
   <!-- Màn hình khởi tạo tài nguyên AI khi mới mở máy chủ (Inline CSS chống vỡ layout do cache trình duyệt) -->
@@ -162,6 +162,16 @@
         </svg>
         <span data-i18n-en="Smart Eraser" data-i18n-vi="Xóa Vật Thể AI">Smart Eraser</span>
       </button>
+      <button class="tab-btn" id="tabConvertRename" onclick="switchTab('convert-rename')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="16 3 21 3 21 8"></polyline>
+          <line x1="4" y1="20" x2="21" y2="3"></line>
+          <polyline points="21 16 21 21 16 21"></polyline>
+          <line x1="15" y1="15" x2="21" y2="21"></line>
+          <line x1="4" y1="4" x2="9" y2="9"></line>
+        </svg>
+        <span data-i18n-en="Convert &amp; Rename" data-i18n-vi="Đổi Đuôi &amp; Tên">Convert &amp; Rename</span>
+      </button>
       <button class="tab-btn" id="tabMaterial3D" onclick="switchTab('material-3d')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="10"></circle>
@@ -282,7 +292,7 @@
           </div>
         </div>
 
-        <!-- 4. Output Format -->
+        <!-- 4. Output Format & Naming -->
         <div class="panel-section compact-sec">
           <div class="form-row compact-format-row">
             <label class="form-label" for="outputFormat" data-i18n-en="Format:" data-i18n-vi="Định dạng:">Format:</label>
@@ -291,6 +301,17 @@
               <option value="jpg">JPG (98% Quality)</option>
               <option value="webp">WebP (Compact)</option>
             </select>
+          </div>
+          <div class="form-row compact-format-row" style="margin-top: 8px;">
+            <label class="form-label" for="upscaleNamingMode" data-i18n-en="Filename:" data-i18n-vi="Tên file:">Filename:</label>
+            <select id="upscaleNamingMode" class="select-input">
+              <option value="keep" selected data-i18n-en="Keep original name" data-i18n-vi="Giữ nguyên tên gốc">Keep original name</option>
+              <option value="suffix" data-i18n-en="Original + suffix" data-i18n-vi="Tên gốc + đuôi tùy chọn">Original + suffix</option>
+            </select>
+          </div>
+          <div class="form-row compact-format-row" id="upscaleSuffixRow" style="display: none; margin-top: 6px;">
+            <label class="form-label" for="upscaleOutputSuffix" data-i18n-en="Suffix:" data-i18n-vi="Đuôi thêm:">Suffix:</label>
+            <input type="text" id="upscaleOutputSuffix" class="studio-text-input" value="_4k" placeholder="_4k">
           </div>
         </div>
 
@@ -456,16 +477,32 @@
           <div class="upscale-batch-top">
             <div>
               <h2 style="font-size: 16px; font-weight: 700; margin-bottom: 3px;" data-i18n-en="Batch AI Upscale Queue" data-i18n-vi="Hàng Đợi Nâng Cấp AI Hàng Loạt">Batch AI Upscale Queue</h2>
-              <p style="font-size: 12.5px; color: var(--text-muted);" data-i18n-en="Uses the model, color lock, and target resolution selected on the left panel." data-i18n-vi="Áp dụng mô hình AI, chế độ màu và độ phân giải đang chọn ở cột bên trái.">Uses the model, color lock, and target resolution selected on the left panel.</p>
+              <p style="font-size: 12.5px; color: var(--text-muted);" data-i18n-en="Select images or drop an entire folder — folder names are preserved inside outputs/." data-i18n-vi="Chọn ảnh hoặc kéo thả cả thư mục — tên thư mục đầu vào được giữ nguyên trong outputs/.">Select images or drop an entire folder — folder names are preserved inside outputs/.</p>
             </div>
-            <div class="batch-actions" style="display: flex; gap: 8px; align-items: center;">
+            <div class="batch-actions" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <input type="file" id="batchFileInput" multiple accept="image/*" style="display: none;" onchange="handleBatchSelected(event)">
-              <button type="button" class="btn-primary" style="padding: 8px 14px; font-size: 13px;" onclick="document.getElementById('batchFileInput').click()" data-i18n-en="📂 Select Images" data-i18n-vi="📂 Chọn Danh Sách Ảnh">📂 Select Images</button>
+              <input type="file" id="batchFolderInput" webkitdirectory directory multiple style="display: none;" onchange="handleBatchSelected(event)">
+              <button type="button" class="btn-primary" style="padding: 8px 14px; font-size: 13px;" onclick="document.getElementById('batchFileInput').click()" data-i18n-en="📂 Select Images" data-i18n-vi="📂 Chọn Ảnh">📂 Select Images</button>
+              <button type="button" class="btn-secondary" style="padding: 8px 12px; font-size: 12.5px;" onclick="document.getElementById('batchFolderInput').click()" data-i18n-en="📁 Select Folder" data-i18n-vi="📁 Chọn Thư Mục">📁 Select Folder</button>
+              <button type="button" class="btn-secondary" style="padding: 8px 12px; font-size: 12.5px;" onclick="clearUpscaleBatchQueue()" data-i18n-en="🗑️ Clear" data-i18n-vi="🗑️ Xóa List">🗑️ Clear</button>
               <button type="button" class="btn-secondary" style="padding: 8px 12px; font-size: 12.5px;" onclick="openOutputsFolder()" data-i18n-en="Open Output Folder" data-i18n-vi="Mở Thư Mục Lưu">Open Output Folder</button>
             </div>
           </div>
+
+          <div id="upscaleBatchProgressBox" class="studio-batch-progress" style="display: none;">
+            <div class="studio-progress-head">
+              <span id="upscaleBatchProgressTitle" class="studio-progress-title">Batch AI Upscale</span>
+              <div class="studio-progress-right">
+                <span id="upscaleBatchProgressCount" class="studio-progress-count">0/0 (0%)</span>
+                <button type="button" id="btnStopUpscaleBatch" class="btn-secondary studio-stop-btn" style="display: none;" onclick="stopUpscaleBatch()">⏹ Stop</button>
+              </div>
+            </div>
+            <progress id="upscaleBatchProgressBar" class="studio-progress-el" max="100" value="0" aria-labelledby="upscaleBatchProgressTitle"></progress>
+            <div id="upscaleBatchProgressStep" class="studio-progress-step" role="status" aria-live="polite"></div>
+          </div>
+
           <div class="batch-grid" id="batchGrid" style="flex: 1; overflow-y: auto;">
-            <div class="empty-state" data-i18n-en="No images queued yet. Click Select Images above to add files." data-i18n-vi="Chưa có ảnh nào trong hàng đợi. Nhấn Chọn Danh Sách Ảnh ở trên.">No images queued yet. Click Select Images above to add files.</div>
+            <div class="empty-state" data-i18n-en="No images queued yet. Select images, select a folder, or drag &amp; drop a folder here." data-i18n-vi="Chưa có ảnh nào trong hàng đợi. Hãy chọn ảnh, chọn thư mục, hoặc kéo thả thư mục vào đây.">No images queued yet. Select images, select a folder, or drag &amp; drop a folder here.</div>
           </div>
         </div>
       </section>
@@ -1850,6 +1887,17 @@
                 <option value="webp">WEBP (Compact)</option>
               </select>
             </div>
+            <div class="inpaint-inline-field">
+              <label for="inpaintNamingMode" data-i18n-en="Filename:" data-i18n-vi="Tên file:">Filename:</label>
+              <select id="inpaintNamingMode" class="inpaint-select">
+                <option value="keep" selected data-i18n-en="Keep original name" data-i18n-vi="Giữ nguyên tên gốc">Keep original name</option>
+                <option value="suffix" data-i18n-en="Original + suffix" data-i18n-vi="Tên gốc + đuôi tùy chọn">Original + suffix</option>
+              </select>
+            </div>
+            <div class="inpaint-inline-field" id="inpaintSuffixRow" style="display: none;">
+              <label for="inpaintOutputSuffix" data-i18n-en="Suffix:" data-i18n-vi="Đuôi thêm:">Suffix:</label>
+              <input type="text" id="inpaintOutputSuffix" class="studio-text-input" value="_clean" placeholder="_clean">
+            </div>
             <label class="compact-toggle-row" for="inpaintAutoUpscale" title="Erase the masked region first, then immediately run 4x-UltraSharp 4K upscaling so the texture blends seamlessly.">
               <span class="compact-toggle-label" data-i18n-en="Auto-upscale to 4K after erasing" data-i18n-vi="Tự nâng cấp 4K ngay sau khi xóa">Auto-upscale to 4K after erasing</span>
               <input type="checkbox" id="inpaintAutoUpscale">
@@ -1962,19 +2010,32 @@
           <!-- Batch Mode Workspace -->
           <div id="inpaintBatchWorkspace" class="inpaint-batch-ws" style="display: none;">
             <input type="file" id="inpaintBatchFileInput" multiple accept="image/*" style="display: none;">
+            <input type="file" id="inpaintBatchFolderInput" webkitdirectory directory multiple style="display: none;">
             <div id="inpaintBatchDropZone" class="inpaint-batch-dropzone" onclick="document.getElementById('inpaintBatchFileInput').click()">
               <div>
-                <h3>Chọn Nhiều Ảnh AI Cùng Bị Dính Dấu Ở 1 Góc Cố Định</h3>
-                <p>Chỉnh vị trí & kích thước khung góc ở cột bên trái, kiểm tra trực tiếp trên ảnh mẫu bên dưới rồi chạy hàng loạt.</p>
+                <h3 data-i18n-en="Batch Erase Across Multiple Images or a Folder" data-i18n-vi="Chọn Nhiều Ảnh Hoặc Cả Thư Mục Cần Xóa Hàng Loạt">Batch Erase Across Multiple Images or a Folder</h3>
+                <p data-i18n-en="Drag images or an entire folder here — input folder structure is preserved inside outputs/." data-i18n-vi="Kéo thả ảnh hoặc cả thư mục vào đây — tên thư mục đầu vào sẽ được giữ nguyên trong outputs/.">Drag images or an entire folder here — input folder structure is preserved inside outputs/.</p>
               </div>
               <div class="inpaint-batch-drop-btns">
-                <button type="button" class="btn-primary" onclick="event.stopPropagation(); document.getElementById('inpaintBatchFileInput').click();">📂 Chọn Nhiều Ảnh</button>
-                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearInpaintBatchQueue();">🗑️ Xóa Hàng Đợi</button>
-                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openOutputsFolder();">📁 Mở Thư Mục Lưu</button>
+                <button type="button" class="btn-primary" onclick="event.stopPropagation(); document.getElementById('inpaintBatchFileInput').click();" data-i18n-en="📂 Select Images" data-i18n-vi="📂 Chọn Nhiều Ảnh">📂 Select Images</button>
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); document.getElementById('inpaintBatchFolderInput').click();" data-i18n-en="📁 Select Folder" data-i18n-vi="📁 Chọn Thư Mục">📁 Select Folder</button>
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearInpaintBatchQueue();" data-i18n-en="🗑️ Clear Queue" data-i18n-vi="🗑️ Xóa Hàng Đợi">🗑️ Clear Queue</button>
+                <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openOutputsFolder();" data-i18n-en="📁 Open Output Folder" data-i18n-vi="📁 Mở Thư Mục Lưu">📁 Open Output Folder</button>
               </div>
             </div>
 
             <div id="inpaintBatchStatusBar" class="inpaint-batch-status" style="display: none;"></div>
+            <div id="inpaintBatchProgressBox" class="studio-batch-progress" style="display: none;">
+              <div class="studio-progress-head">
+                <span id="inpaintBatchProgressTitle" class="studio-progress-title">Smart Eraser</span>
+                <div class="studio-progress-right">
+                  <span id="inpaintBatchProgressCount" class="studio-progress-count">0/0 (0%)</span>
+                  <button type="button" id="btnStopInpaintBatch" class="btn-secondary studio-stop-btn" style="display: none;" onclick="stopInpaintBatch()">⏹ Stop</button>
+                </div>
+              </div>
+              <progress id="inpaintBatchProgressBar" class="studio-progress-el" max="100" value="0" aria-labelledby="inpaintBatchProgressTitle"></progress>
+              <div id="inpaintBatchProgressStep" class="studio-progress-step" role="status" aria-live="polite"></div>
+            </div>
 
             <div id="inpaintBatchPreviewCard" class="inpaint-batch-preview-card" style="display: none;">
               <div class="inpaint-batch-editor-header">
@@ -2002,7 +2063,6 @@
                   <canvas id="inpaintBatchImageCanvas" class="inpaint-batch-base-canvas"></canvas>
                   <canvas id="inpaintBatchMaskCanvas" class="inpaint-mask-canvas"></canvas>
                   <div id="inpaintBatchCornerPreviewBox" class="inpaint-corner-preview-box interactive" style="display: none;">
-                    <span>Kéo để di chuyển</span>
                     <div class="inpaint-resize-handle nw" data-handle="nw" aria-hidden="true"></div>
                     <div class="inpaint-resize-handle ne" data-handle="ne" aria-hidden="true"></div>
                     <div class="inpaint-resize-handle sw" data-handle="sw" aria-hidden="true"></div>
@@ -2022,6 +2082,206 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- BATCH CONVERT & RENAME VIEW -->
+    <section class="main-layout compact-studio-layout convert-rename-view" id="viewConvertRename" style="display: none;">
+      <aside class="control-panel glass-card cr-control-panel">
+        <!-- 1. Format Conversion -->
+        <div class="panel-section compact-sec">
+          <h3 class="section-title compact-title" data-i18n-en="1. Output Format" data-i18n-vi="1. Đổi Đuôi / Định Dạng">1. Output Format</h3>
+          <div class="form-row compact-format-row">
+            <label class="form-label" for="crTargetFormat" data-i18n-en="Convert to:" data-i18n-vi="Chuyển sang:">Convert to:</label>
+            <select id="crTargetFormat" class="select-input">
+              <option value="keep" selected data-i18n-en="Keep original format" data-i18n-vi="Giữ nguyên đuôi gốc">Keep original format</option>
+              <option value="jpg">JPG (.jpg)</option>
+              <option value="png">PNG (.png — Lossless)</option>
+              <option value="webp">WebP (.webp)</option>
+              <option value="bmp">BMP (.bmp)</option>
+              <option value="tiff">TIFF (.tiff — Deflate)</option>
+            </select>
+          </div>
+
+          <div id="crQualityRow" class="cr-slider-block" style="display: none; margin-top: 8px;">
+            <div class="inpaint-slider-head">
+              <label for="crQuality" data-i18n-en="Quality" data-i18n-vi="Chất lượng">Quality</label>
+              <span class="inpaint-slider-val" id="crQualityVal">95%</span>
+            </div>
+            <input type="range" class="inpaint-range" id="crQuality" min="60" max="100" step="1" value="95">
+          </div>
+
+          <label class="compact-toggle-row" id="crWebpLosslessRow" for="crWebpLossless" style="display: none;">
+            <span class="compact-toggle-label" data-i18n-en="WebP Lossless mode" data-i18n-vi="WebP không nén mất nét (Lossless)">WebP Lossless mode</span>
+            <input type="checkbox" id="crWebpLossless">
+          </label>
+
+          <div class="form-row compact-format-row" id="crBgColorRow" style="display: none; margin-top: 6px;">
+            <label class="form-label" for="crBgColor" data-i18n-en="Alpha BG:" data-i18n-vi="Nền ảnh PNG:">Alpha BG:</label>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="color" id="crBgColor" value="#ffffff" style="width: 34px; height: 26px; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; background: transparent; cursor: pointer;">
+              <span class="cr-muted" style="font-size: 11px;" data-i18n-en="Fill transparent area" data-i18n-vi="Lấp vùng trong suốt">Fill transparent area</span>
+            </div>
+          </div>
+
+          <div class="cr-checks-grid">
+            <label class="compact-toggle-row" for="crLowercaseExt">
+              <span class="compact-toggle-label" data-i18n-en="Lowercase ext (.jpg)" data-i18n-vi="Đuôi chữ thường (.jpg)">Lowercase ext (.jpg)</span>
+              <input type="checkbox" id="crLowercaseExt" checked>
+            </label>
+            <label class="compact-toggle-row" for="crNormalizeJpeg">
+              <span class="compact-toggle-label" data-i18n-en="Normalize .jpeg → .jpg" data-i18n-vi="Chuẩn hóa .jpeg → .jpg">Normalize .jpeg → .jpg</span>
+              <input type="checkbox" id="crNormalizeJpeg" checked>
+            </label>
+            <label class="compact-toggle-row" for="crKeepIcc">
+              <span class="compact-toggle-label" data-i18n-en="Preserve ICC color profile" data-i18n-vi="Giữ nguyên ICC Color Profile">Preserve ICC color profile</span>
+              <input type="checkbox" id="crKeepIcc" checked>
+            </label>
+            <label class="compact-toggle-row" for="crStripExif">
+              <span class="compact-toggle-label" data-i18n-en="Strip EXIF metadata" data-i18n-vi="Xóa metadata EXIF">Strip EXIF metadata</span>
+              <input type="checkbox" id="crStripExif" checked>
+            </label>
+          </div>
+        </div>
+
+        <!-- 2. Batch Rename Rules -->
+        <div class="panel-section compact-sec">
+          <h3 class="section-title compact-title" data-i18n-en="2. Batch Rename Rules" data-i18n-vi="2. Quy Tắc Đổi Tên">2. Batch Rename Rules</h3>
+          <div class="form-row compact-format-row">
+            <label class="form-label" for="crNamingMode" data-i18n-en="Mode:" data-i18n-vi="Kiểu tên:">Mode:</label>
+            <select id="crNamingMode" class="select-input">
+              <option value="keep" selected data-i18n-en="Keep original name" data-i18n-vi="Giữ nguyên tên gốc">Keep original name</option>
+              <option value="suffix" data-i18n-en="Original + suffix" data-i18n-vi="Tên gốc + đuôi tùy chọn">Original + suffix</option>
+              <option value="sequence" data-i18n-en="Pattern + numbering" data-i18n-vi="Tên mẫu + đánh số thứ tự">Pattern + numbering</option>
+            </select>
+          </div>
+
+          <div class="form-row compact-format-row" id="crSuffixRow" style="display: none; margin-top: 6px;">
+            <label class="form-label" for="crSuffix" data-i18n-en="Suffix:" data-i18n-vi="Đuôi thêm:">Suffix:</label>
+            <input type="text" id="crSuffix" class="studio-text-input" value="_clean" placeholder="_clean, _web, _final">
+          </div>
+
+          <div id="crOriginalRulesBox" class="cr-rules-stack">
+            <div class="form-row compact-format-row">
+              <label class="form-label" for="crPrefix" data-i18n-en="Prefix:" data-i18n-vi="Tiền tố:">Prefix:</label>
+              <input type="text" id="crPrefix" class="studio-text-input" value="" placeholder="Villa_, Cam_">
+            </div>
+            <div class="cr-two-col">
+              <input type="text" id="crFind" class="studio-text-input" placeholder="Find text..." data-i18n-placeholder-en="Find text..." data-i18n-placeholder-vi="Tìm chuỗi...">
+              <input type="text" id="crReplace" class="studio-text-input" placeholder="Replace with..." data-i18n-placeholder-en="Replace with..." data-i18n-placeholder-vi="Thay bằng...">
+            </div>
+            <label class="compact-toggle-row" for="crAppendSeq">
+              <span class="compact-toggle-label" data-i18n-en="Append sequence (_001)" data-i18n-vi="Gắn số thứ tự cuối tên (_001)">Append sequence (_001)</span>
+              <input type="checkbox" id="crAppendSeq">
+            </label>
+          </div>
+
+          <div id="crSequenceBox" class="cr-seq-grid" style="display: none;">
+            <div class="form-row compact-format-row" style="grid-column: 1 / -1;">
+              <label class="form-label" for="crSeqPattern" data-i18n-en="Base name:" data-i18n-vi="Tên mẫu:">Base name:</label>
+              <input type="text" id="crSeqPattern" class="studio-text-input" value="Render" placeholder="Render">
+            </div>
+            <div class="cr-mini-field">
+              <label for="crSeqStart" data-i18n-en="Start #" data-i18n-vi="Bắt đầu">Start #</label>
+              <input type="number" id="crSeqStart" class="studio-text-input" value="1" min="0" max="99999">
+            </div>
+            <div class="cr-mini-field">
+              <label for="crSeqPad" data-i18n-en="Digits" data-i18n-vi="Số chữ số">Digits</label>
+              <select id="crSeqPad" class="select-input">
+                <option value="1">1 (1, 2)</option>
+                <option value="2">2 (01, 02)</option>
+                <option value="3" selected>3 (001, 002)</option>
+                <option value="4">4 (0001)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row compact-format-row" style="margin-top: 8px;">
+            <label class="form-label" for="crCaseMode" data-i18n-en="Letter case:" data-i18n-vi="Kiểu chữ:">Letter case:</label>
+            <select id="crCaseMode" class="select-input">
+              <option value="keep" selected data-i18n-en="Keep original" data-i18n-vi="Giữ nguyên">Keep original</option>
+              <option value="lower" data-i18n-en="lowercase" data-i18n-vi="chữ thường">lowercase</option>
+              <option value="upper" data-i18n-en="UPPERCASE" data-i18n-vi="CHỮ IN HOA">UPPERCASE</option>
+              <option value="title" data-i18n-en="Title Case" data-i18n-vi="Viết Hoa Chữ Đầu">Title Case</option>
+            </select>
+          </div>
+
+          <label class="compact-toggle-row" for="crStripDiacritics" style="margin-top: 4px;">
+            <span class="compact-toggle-label" data-i18n-en="Remove Vietnamese accents &amp; spaces" data-i18n-vi="Bỏ dấu tiếng Việt &amp; ký tự đặc biệt">Remove Vietnamese accents &amp; spaces</span>
+            <input type="checkbox" id="crStripDiacritics">
+          </label>
+
+          <div class="form-row compact-format-row" style="margin-top: 6px;">
+            <label class="form-label" for="crSortMode" data-i18n-en="Sort order:" data-i18n-vi="Sắp xếp:">Sort order:</label>
+            <select id="crSortMode" class="select-input">
+              <option value="natural_asc" selected data-i18n-en="Name A → Z (Natural)" data-i18n-vi="Tên A → Z (Tự nhiên)">Name A → Z (Natural)</option>
+              <option value="natural_desc" data-i18n-en="Name Z → A" data-i18n-vi="Tên Z → A">Name Z → A</option>
+              <option value="size_desc" data-i18n-en="Largest first" data-i18n-vi="Dung lượng lớn trước">Largest first</option>
+              <option value="mtime_desc" data-i18n-en="Newest modified" data-i18n-vi="Mới chỉnh sửa trước">Newest modified</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" id="btnStartConvertRename" class="btn-primary compact-run-btn" disabled onclick="runConvertRenameBatch()">
+          <span class="btn-text" data-i18n-en="START CONVERT &amp; RENAME" data-i18n-vi="BẮT ĐẦU ĐỔI ĐUÔI &amp; TÊN">START CONVERT &amp; RENAME</span>
+        </button>
+      </aside>
+
+      <!-- Right: Dropzone, Unified Progress & Live Preview Table -->
+      <section class="viewer-area cr-workspace glass-card">
+        <input type="file" id="crFileInput" multiple accept="image/*" style="display: none;">
+        <input type="file" id="crFolderInput" webkitdirectory directory multiple style="display: none;">
+
+        <div id="crDropZone" class="inpaint-batch-dropzone cr-dropzone" onclick="document.getElementById('crFileInput').click()">
+          <div>
+            <h3 data-i18n-en="Batch Convert Format &amp; Rename Images" data-i18n-vi="Đổi Đuôi &amp; Đổi Tên Ảnh Hàng Loạt">Batch Convert Format &amp; Rename Images</h3>
+            <p data-i18n-en="Drop multiple images or an entire folder — folder structure is preserved inside outputs/ and duplicates auto-get _1." data-i18n-vi="Kéo thả nhiều ảnh hoặc cả thư mục — giữ nguyên cấu trúc thư mục trong outputs/, trùng tên tự thêm _1.">Drop multiple images or an entire folder — folder structure is preserved inside outputs/ and duplicates auto-get _1.</p>
+          </div>
+          <div class="inpaint-batch-drop-btns">
+            <button type="button" class="btn-primary" onclick="event.stopPropagation(); document.getElementById('crFileInput').click();" data-i18n-en="📂 Select Images" data-i18n-vi="📂 Chọn Ảnh">📂 Select Images</button>
+            <button type="button" class="btn-secondary" onclick="event.stopPropagation(); document.getElementById('crFolderInput').click();" data-i18n-en="📁 Select Folder" data-i18n-vi="📁 Chọn Thư Mục">📁 Select Folder</button>
+            <button type="button" class="btn-secondary" onclick="event.stopPropagation(); clearConvertRenameQueue();" data-i18n-en="🗑️ Clear" data-i18n-vi="🗑️ Xóa List">🗑️ Clear</button>
+            <button type="button" id="btnCrDownloadZip" class="btn-secondary" style="display: none;" onclick="event.stopPropagation(); downloadConvertRenameZip();" data-i18n-en="📦 Download ZIP" data-i18n-vi="📦 Tải ZIP">📦 Download ZIP</button>
+            <button type="button" class="btn-secondary" onclick="event.stopPropagation(); openOutputsFolder();" data-i18n-en="📂 Open Output Folder" data-i18n-vi="📂 Mở Thư Mục Lưu">📂 Open Output Folder</button>
+          </div>
+        </div>
+
+        <div id="crProgressBox" class="studio-batch-progress" style="display: none;">
+          <div class="studio-progress-head">
+            <span id="crProgressTitle" class="studio-progress-title">Batch Convert &amp; Rename</span>
+            <div class="studio-progress-right">
+              <span id="crProgressCount" class="studio-progress-count">0/0 (0%)</span>
+              <button type="button" id="btnStopConvertRename" class="btn-secondary studio-stop-btn" style="display: none;" onclick="stopConvertRenameBatch()">⏹ Stop</button>
+            </div>
+          </div>
+          <progress id="crProgressBar" class="studio-progress-el" max="100" value="0" aria-labelledby="crProgressTitle"></progress>
+          <div id="crProgressStep" class="studio-progress-step" role="status" aria-live="polite"></div>
+        </div>
+
+        <div id="crSummaryBar" class="cr-summary-bar" style="display: none;">
+          <span id="crSummaryCount" class="inpaint-stat-chip accent">0 images</span>
+          <span id="crSummaryDest" class="inpaint-stat-chip">→ outputs/</span>
+          <span id="crSummarySize" class="inpaint-stat-chip"></span>
+        </div>
+
+        <div id="crEmptyState" class="empty-state cr-empty-state" data-i18n-en="No images loaded yet. Select images, select a folder, or drag &amp; drop a folder above to preview new filenames live." data-i18n-vi="Chưa có ảnh nào. Hãy chọn ảnh, chọn thư mục, hoặc kéo thả thư mục ở trên để xem trước tên file mới trực tiếp.">No images loaded yet. Select images, select a folder, or drag &amp; drop a folder above to preview new filenames live.</div>
+
+        <div id="crTableWrapper" class="cr-table-wrapper" tabindex="0" role="region" aria-labelledby="crTableCaption" style="display: none;">
+          <table class="cr-preview-table">
+            <caption id="crTableCaption" class="visually-hidden">Batch convert and rename preview</caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col" data-i18n-en="Folder" data-i18n-vi="Thư mục">Folder</th>
+                <th scope="col" data-i18n-en="Original Name" data-i18n-vi="Tên gốc">Original Name</th>
+                <th scope="col" data-i18n-en="New Name (Preview)" data-i18n-vi="Tên mới (Xem trước)">New Name (Preview)</th>
+                <th scope="col" data-i18n-en="Size" data-i18n-vi="Dung lượng">Size</th>
+                <th scope="col" data-i18n-en="Status" data-i18n-vi="Trạng thái">Status</th>
+              </tr>
+            </thead>
+            <tbody id="crTableBody"></tbody>
+          </table>
+        </div>
+      </section>
     </section>
 
     <!-- GALLERY VIEW -->
@@ -2120,14 +2380,16 @@
   <script src="/static/libs/OrbitControls.js"></script>
   <script src="/static/libs/GLTFLoader.js"></script>
   <script src="/static/libs/jszip.min.js"></script>
+  <script src="/static/studio/i18n.js?v=20261216.3"></script>
+  <script src="/static/studio/batch-helpers.js?v=20261216.3"></script>
   <script src="/static/studio/material-surface.js?v=20261030.1"></script>
   <script src="/static/studio/material-persistence.js?v=20261017.2"></script>
   <script src="/static/studio/material-camera-framing.js?v=20261018.1"></script>
   <script src="/static/studio/render-settings.js?v=20261031.1"></script>
   <script src="/static/studio/material-uv-mapping.js?v=20261021.3"></script>
   <script src="/static/studio/material-folder-upload.js?v=20261021.1"></script>
-  <script src="/static/studio/inpaint-studio.js?v=20261216.2"></script>
-  <script src="/static/studio/i18n.js?v=20261216.2"></script>
-  <script src="/static/app.js?v=20261216.1"></script>
+  <script src="/static/studio/inpaint-studio.js?v=20261216.3"></script>
+  <script src="/static/studio/convert-rename-studio.js?v=20261216.3"></script>
+  <script src="/static/app.js?v=20261216.3"></script>
 </body>
 </html>

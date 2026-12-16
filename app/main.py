@@ -14,6 +14,7 @@ import subprocess
 import threading
 from pathlib import Path, PurePosixPath
 from typing import List, Optional, Dict, Any
+from urllib.parse import quote as url_quote
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, BackgroundTasks, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, Response, StreamingResponse
@@ -250,21 +251,149 @@ inpaint_download_state: Dict[str, Any] = {
 _inpaint_download_lock = threading.Lock()
 
 
-def _save_pil_image(image: Image.Image, output_path: Path, output_format: str) -> str:
-    ext = (output_format or "png").lower()
-    if ext not in ("png", "jpg", "jpeg", "webp"):
+_ILLEGAL_WIN_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def _sanitize_rel_dir(rel_dir: Optional[str]) -> Path:
+    """Chuyển đường dẫn thư mục con tương đối thành Path an toàn, chống path traversal."""
+    if not rel_dir:
+        return Path()
+    raw = str(rel_dir).replace("\\", "/").strip()
+    parts: List[str] = []
+    for seg in raw.split("/"):
+        cleaned = _ILLEGAL_WIN_CHARS_RE.sub("_", seg).strip(" .")
+        if not cleaned or cleaned in (".", ".."):
+            continue
+        parts.append(cleaned)
+    return Path(*parts) if parts else Path()
+
+
+def _sanitize_filename_stem(stem: Optional[str], fallback: str = "image") -> str:
+    """Làm sạch tên file (không gồm phần mở rộng) để an toàn trên Windows."""
+    raw = str(stem or "").strip()
+    cleaned = _ILLEGAL_WIN_CHARS_RE.sub("_", raw).strip(" .")
+    return cleaned or fallback
+
+
+def _sanitize_suffix(suffix: Optional[str]) -> str:
+    """Làm sạch hậu tố tùy chọn (ví dụ _clean, _4k)."""
+    raw = str(suffix or "").strip()
+    if not raw:
+        return ""
+    return _ILLEGAL_WIN_CHARS_RE.sub("_", raw).rstrip(" .")
+
+
+def _encode_rel_url_path(rel_posix: str) -> str:
+    return url_quote(rel_posix.lstrip("/"), safe="/")
+
+
+def _build_unique_output_path(
+    base_dir: Path,
+    rel_dir: Optional[str],
+    stem: str,
+    ext: str,
+    naming_mode: str = "keep",
+    suffix: str = "",
+) -> tuple[Path, str]:
+    """Tạo đường dẫn lưu trong outputs/(rel_dir)/ với tên gốc hoặc tên+hậu tố; nếu trùng tự thêm _1, _2..."""
+    safe_rel = _sanitize_rel_dir(rel_dir)
+    dest_dir = base_dir / safe_rel if safe_rel != Path() else base_dir
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    clean_stem = _sanitize_filename_stem(stem, fallback="image")
+    mode = (naming_mode or "keep").strip().lower()
+    if mode == "suffix":
+        clean_sfx = _sanitize_suffix(suffix)
+        desired_stem = f"{clean_stem}{clean_sfx}" if clean_sfx else clean_stem
+    else:
+        desired_stem = clean_stem
+
+    clean_ext = str(ext or "png").lstrip(".")
+    candidate = dest_dir / f"{desired_stem}.{clean_ext}"
+    counter = 1
+    while candidate.exists():
+        candidate = dest_dir / f"{desired_stem}_{counter}.{clean_ext}"
+        counter += 1
+
+    rel_posix = candidate.relative_to(base_dir).as_posix()
+    return candidate, rel_posix
+
+
+def _parse_hex_rgb(hex_color: Optional[str], default: tuple[int, int, int] = (255, 255, 255)) -> tuple[int, int, int]:
+    raw = str(hex_color or "").strip().lstrip("#")
+    if len(raw) == 3:
+        raw = "".join(ch * 2 for ch in raw)
+    if len(raw) != 6:
+        return default
+    try:
+        return (int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16))
+    except ValueError:
+        return default
+
+
+def _flatten_alpha_to_rgb(image: Image.Image, bg_rgb: tuple[int, int, int] = (255, 255, 255)) -> Image.Image:
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, bg_rgb)
+        background.paste(rgba, mask=rgba.split()[3])
+        return background
+    if image.mode != "RGB":
+        return image.convert("RGB")
+    return image
+
+
+def _save_pil_image(
+    image: Image.Image,
+    output_path: Path,
+    output_format: str,
+    *,
+    quality: int = 98,
+    webp_lossless: bool = False,
+    bg_color: str = "#ffffff",
+    keep_icc: bool = True,
+    strip_exif: bool = False,
+    exif_bytes: Optional[bytes] = None,
+    icc_profile: Optional[bytes] = None,
+) -> str:
+    ext = (output_format or "png").lower().lstrip(".")
+    if ext not in ("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"):
         ext = "png"
-    save_format = "JPEG" if ext in ("jpg", "jpeg") else ext.upper()
+    fmt_map = {
+        "png": "PNG",
+        "jpg": "JPEG",
+        "jpeg": "JPEG",
+        "webp": "WEBP",
+        "bmp": "BMP",
+        "tiff": "TIFF",
+        "tif": "TIFF",
+    }
+    save_format = fmt_map[ext]
+    q = max(1, min(100, int(quality)))
     save_kwargs: Dict[str, Any] = {}
     img_to_save = image
+    icc = icc_profile if icc_profile is not None else image.info.get("icc_profile")
+    exif = exif_bytes if exif_bytes is not None else image.info.get("exif")
+
     if save_format == "JPEG":
-        if img_to_save.mode in ("RGBA", "LA", "P"):
-            img_to_save = img_to_save.convert("RGB")
-        save_kwargs = {"quality": 98, "subsampling": 0}
+        img_to_save = _flatten_alpha_to_rgb(img_to_save, _parse_hex_rgb(bg_color))
+        save_kwargs = {"quality": q, "subsampling": 0 if q >= 90 else 2, "optimize": True}
     elif save_format == "WEBP":
-        save_kwargs = {"quality": 98, "lossless": False}
+        if webp_lossless:
+            save_kwargs = {"lossless": True, "quality": 100}
+        else:
+            save_kwargs = {"quality": q, "lossless": False, "method": 4}
     elif save_format == "PNG":
         save_kwargs = {"compress_level": 3}
+    elif save_format == "BMP":
+        img_to_save = _flatten_alpha_to_rgb(img_to_save, _parse_hex_rgb(bg_color))
+    elif save_format == "TIFF":
+        save_kwargs = {"compression": "tiff_adobe_deflate"}
+
+    if keep_icc and icc and save_format in ("JPEG", "PNG", "WEBP", "TIFF"):
+        save_kwargs["icc_profile"] = icc
+    if not strip_exif and exif and save_format in ("JPEG", "PNG", "WEBP", "TIFF"):
+        save_kwargs["exif"] = exif
+
     img_to_save.save(output_path, format=save_format, **save_kwargs)
     return ext
 
@@ -294,32 +423,41 @@ async def upscale_image(
     tile_size: int = Form(256),
     output_format: str = Form("png"),
     glass_mode: bool = Form(True),
-    client_session_id: Optional[str] = Form(None)
+    client_session_id: Optional[str] = Form(None),
+    rel_dir: str = Form(""),
+    naming_mode: str = Form("keep"),
+    output_suffix: str = Form("_4k"),
 ):
     """Xử lý nâng cấp 1 ảnh đơn lẻ lên 4K"""
-    if not file.content_type.startswith("image/"):
+    if not _is_supported_image_upload(file):
         raise HTTPException(status_code=400, detail="Vui lòng tải lên tệp định dạng hình ảnh hợp lệ (PNG, JPG, WEBP,...)")
 
     contents = await file.read()
     try:
-        pil_image = Image.open(io.BytesIO(contents))
+        pil_image = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Không thể đọc file ảnh: {e}")
 
     # Tạo mã định danh duy nhất cho phiên xử lý
     session_id = client_session_id or uuid.uuid4().hex[:10]
-    original_stem = Path(file.filename).stem or "image"
+    original_stem = _sanitize_filename_stem(Path(file.filename or "image").stem, fallback="image")
     
     # Lưu ảnh gốc vào thư mục inputs
     input_filename = f"{session_id}_orig_{original_stem}.png"
     input_path = INPUTS_DIR / input_filename
     pil_image.save(input_path, format="PNG")
 
-    progress_store[session_id] = {"current": 0, "total": 1, "pct": 0, "status": "initializing"}
+    progress_store[session_id] = {"current": 0, "total": 1, "pct": 0, "status": "initializing", "step": "initializing"}
 
     def on_progress(cur, tot):
         pct = round((cur / tot) * 100) if tot > 0 else 0
-        progress_store[session_id] = {"current": cur, "total": tot, "pct": pct, "status": "processing"}
+        progress_store[session_id] = {
+            "current": cur,
+            "total": tot,
+            "pct": min(96, pct),
+            "status": "processing",
+            "step": "upscaling",
+        }
 
     try:
         # Chạy quy trình AI Upscale trên thread riêng để không block API
@@ -335,38 +473,38 @@ async def upscale_image(
             glass_enhancement=glass_mode
         )
 
-        progress_store[session_id] = {"current": 1, "total": 1, "pct": 100, "status": "completed"}
+        progress_store[session_id] = {"current": 1, "total": 1, "pct": 98, "status": "saving", "step": "saving"}
 
-        # Lưu ảnh đầu ra 4K vào thư mục outputs
-        ext = output_format.lower()
-        if ext not in ["png", "jpg", "jpeg", "webp"]:
+        # Lưu ảnh đầu ra 4K vào thư mục outputs/(rel_dir) với quy tắc đặt tên chuẩn
+        ext = (output_format or "png").lower().lstrip(".")
+        if ext not in ("png", "jpg", "jpeg", "webp"):
             ext = "png"
-        
-        save_format = "JPEG" if ext in ["jpg", "jpeg"] else ext.upper()
-        output_filename = f"{session_id}_4k_{original_stem}.{ext}"
-        output_path = get_output_dir() / output_filename
-        
-        save_kwargs = {}
-        if save_format == "JPEG":
-            save_kwargs = {"quality": 98, "subsampling": 0}
-        elif save_format == "WEBP":
-            save_kwargs = {"quality": 98, "lossless": False}
-        elif save_format == "PNG":
-            save_kwargs = {"compress_level": 3}
 
-        result["image"].save(output_path, format=save_format, **save_kwargs)
+        output_path, output_rel_posix = _build_unique_output_path(
+            get_output_dir(),
+            rel_dir=rel_dir,
+            stem=original_stem,
+            ext=ext,
+            naming_mode=naming_mode,
+            suffix=output_suffix,
+        )
+        _save_pil_image(result["image"], output_path, ext, quality=98, keep_icc=True, icc_profile=pil_image.info.get("icc_profile"))
+
+        progress_store[session_id] = {"current": 1, "total": 1, "pct": 100, "status": "completed", "step": "completed"}
 
         out_w, out_h = result["output_size"]
         file_size_mb = round(output_path.stat().st_size / (1024 * 1024), 2)
+        encoded_rel = _encode_rel_url_path(output_rel_posix)
 
         return {
             "success": True,
             "session_id": session_id,
             "original_filename": file.filename,
-            "output_filename": output_filename,
-            "original_url": f"/files/inputs/{input_filename}",
-            "output_url": f"/files/outputs/{output_filename}",
-            "download_url": f"/api/download/{output_filename}",
+            "output_filename": output_path.name,
+            "output_rel_path": output_rel_posix,
+            "original_url": f"/files/inputs/{url_quote(input_filename)}",
+            "output_url": f"/files/outputs/{encoded_rel}",
+            "download_url": f"/api/download/{encoded_rel}",
             "original_size": result["orig_size"],
             "output_size": [out_w, out_h],
             "resolution_label": f"{out_w} × {out_h}",
@@ -379,6 +517,7 @@ async def upscale_image(
         }
 
     except Exception as e:
+        progress_store[session_id] = {"current": 0, "total": 1, "pct": 0, "status": "error", "step": "error"}
         logger.error(f"Lỗi khi xử lý ảnh: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Lỗi xử lý AI: {str(e)}")
 
@@ -502,6 +641,11 @@ async def api_inpaint_single(
     mask_file: Optional[UploadFile] = File(None),
     engine: str = Form("lama"),
     mask_mode: str = Form("brush"),
+    use_box: Optional[bool] = Form(None),
+    box_x_pct: Optional[float] = Form(None),
+    box_y_pct: Optional[float] = Form(None),
+    box_w_pct: Optional[float] = Form(None),
+    box_h_pct: Optional[float] = Form(None),
     corner: str = Form("bottom-right"),
     corner_width_pct: float = Form(12.0),
     corner_height_pct: float = Form(10.0),
@@ -515,6 +659,11 @@ async def api_inpaint_single(
     upscale_model_key: str = Form(DEFAULT_MODEL_KEY),
     upscale_target_mode: str = Form("4k"),
     upscale_color_mode: str = Form("ycbcr"),
+    rel_dir: str = Form(""),
+    naming_mode: str = Form("keep"),
+    output_suffix: str = Form("_clean"),
+    client_session_id: Optional[str] = Form(None),
+    save_input_preview: bool = Form(True),
 ):
     """Xóa dấu góc / vật thể và dựng lại chi tiết bằng Big-LaMa AI hoặc OpenCV."""
     if not _is_supported_image_upload(file):
@@ -529,8 +678,14 @@ async def api_inpaint_single(
     w, h = pil_image.size
     combined_mask = np.zeros((h, w), dtype=np.uint8)
     mode_norm = (mask_mode or "brush").strip().lower()
+    use_free_rect = (
+        box_x_pct is not None
+        and box_y_pct is not None
+        and box_w_pct is not None
+        and box_h_pct is not None
+    )
 
-    if mode_norm in ("brush", "combined") and mask_file is not None:
+    if (mode_norm in ("brush", "combined") or use_box is not None) and mask_file is not None:
         mask_bytes = await mask_file.read()
         if mask_bytes:
             try:
@@ -540,19 +695,31 @@ async def api_inpaint_single(
             except Exception as exc:
                 raise HTTPException(status_code=400, detail=f"Không thể đọc mặt nạ xóa: {exc}")
 
-    if mode_norm in ("corner", "combined"):
+    should_build_box = (use_box is True) or (use_box is None and mode_norm in ("corner", "combined"))
+    if should_build_box:
         try:
-            corner_mask = build_corner_mask(
-                w,
-                h,
-                corner=corner,
-                width_pct=corner_width_pct,
-                height_pct=corner_height_pct,
-                margin_x_pct=corner_margin_x_pct,
-                margin_y_pct=corner_margin_y_pct,
-                shape=corner_shape,
-            )
-            combined_mask = np.maximum(combined_mask, corner_mask)
+            if use_free_rect:
+                box_mask = build_rect_mask(
+                    w,
+                    h,
+                    x_pct=box_x_pct,
+                    y_pct=box_y_pct,
+                    w_pct=box_w_pct,
+                    h_pct=box_h_pct,
+                    shape=corner_shape,
+                )
+            else:
+                box_mask = build_corner_mask(
+                    w,
+                    h,
+                    corner=corner,
+                    width_pct=corner_width_pct,
+                    height_pct=corner_height_pct,
+                    margin_x_pct=corner_margin_x_pct,
+                    margin_y_pct=corner_margin_y_pct,
+                    shape=corner_shape,
+                )
+            combined_mask = np.maximum(combined_mask, box_mask)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
@@ -562,10 +729,19 @@ async def api_inpaint_single(
             detail="Chưa có vùng xóa nào được chọn. Hãy tô cọ lên vùng cần xóa hoặc bật chọn nhanh góc ảnh.",
         )
 
-    session_id = uuid.uuid4().hex[:10]
-    original_stem = Path(file.filename or "image").stem or "image"
+    session_id = client_session_id or uuid.uuid4().hex[:10]
+    original_stem = _sanitize_filename_stem(Path(file.filename or "image").stem, fallback="image")
     input_filename = f"{session_id}_inpaint_orig_{original_stem}.png"
-    pil_image.save(INPUTS_DIR / input_filename, format="PNG")
+    if save_input_preview:
+        pil_image.save(INPUTS_DIR / input_filename, format="PNG")
+
+    progress_store[session_id] = {
+        "current": 0,
+        "total": 2 if auto_upscale else 1,
+        "pct": 10,
+        "status": "processing",
+        "step": "inpainting",
+    }
 
     try:
         res = await asyncio.to_thread(
@@ -582,36 +758,80 @@ async def api_inpaint_single(
         total_elapsed = float(res["elapsed_seconds"])
         upscaled = False
         if auto_upscale:
+            progress_store[session_id] = {
+                "current": 0,
+                "total": 1,
+                "pct": 45,
+                "status": "processing",
+                "step": "upscaling",
+            }
+
+            def _on_up_progress(cur, tot):
+                tile_pct = round((cur / tot) * 100) if tot > 0 else 0
+                overall = min(96, 45 + round(tile_pct * 0.5))
+                progress_store[session_id] = {
+                    "current": cur,
+                    "total": tot,
+                    "pct": overall,
+                    "status": "processing",
+                    "step": "upscaling",
+                }
+
             up_res = await asyncio.to_thread(
                 _run_upscaler_with_gpu,
                 input_image=final_image,
                 model_key=upscale_model_key,
                 target_mode=upscale_target_mode,
                 color_mode=upscale_color_mode,
+                progress_callback=_on_up_progress,
             )
             final_image = up_res["image"]
             total_elapsed = round(total_elapsed + float(up_res["elapsed_seconds"]), 2)
             upscaled = True
 
-        ext = (output_format or "png").lower()
+        progress_store[session_id] = {
+            "current": 1,
+            "total": 1,
+            "pct": 97,
+            "status": "saving",
+            "step": "saving",
+        }
+
+        ext = (output_format or "png").lower().lstrip(".")
         if ext not in ("png", "jpg", "jpeg", "webp"):
             ext = "png"
-        suffix = "clean_4k" if upscaled else "clean"
-        output_filename = f"{session_id}_{suffix}_{original_stem}.{ext}"
-        output_path = get_output_dir() / output_filename
-        _save_pil_image(final_image, output_path, ext)
+
+        output_path, output_rel_posix = _build_unique_output_path(
+            get_output_dir(),
+            rel_dir=rel_dir,
+            stem=original_stem,
+            ext=ext,
+            naming_mode=naming_mode,
+            suffix=output_suffix,
+        )
+        _save_pil_image(final_image, output_path, ext, quality=98, keep_icc=True, icc_profile=pil_image.info.get("icc_profile"))
+
+        progress_store[session_id] = {
+            "current": 1,
+            "total": 1,
+            "pct": 100,
+            "status": "completed",
+            "step": "completed",
+        }
 
         out_w, out_h = final_image.size
         file_size_mb = round(output_path.stat().st_size / (1024 * 1024), 2)
+        encoded_rel = _encode_rel_url_path(output_rel_posix)
 
         return {
             "success": True,
             "session_id": session_id,
             "original_filename": file.filename,
-            "output_filename": output_filename,
-            "original_url": f"/files/inputs/{input_filename}",
-            "output_url": f"/files/outputs/{output_filename}",
-            "download_url": f"/api/download/{output_filename}",
+            "output_filename": output_path.name,
+            "output_rel_path": output_rel_posix,
+            "original_url": f"/files/inputs/{url_quote(input_filename)}" if save_input_preview else "",
+            "output_url": f"/files/outputs/{encoded_rel}",
+            "download_url": f"/api/download/{encoded_rel}",
             "original_size": res["orig_size"],
             "output_size": [out_w, out_h],
             "resolution_label": f"{out_w} × {out_h}",
@@ -626,8 +846,10 @@ async def api_inpaint_single(
             "hardware": res["hardware"],
         }
     except HTTPException:
+        progress_store[session_id] = {"current": 0, "total": 1, "pct": 0, "status": "error", "step": "error"}
         raise
     except Exception as exc:
+        progress_store[session_id] = {"current": 0, "total": 1, "pct": 0, "status": "error", "step": "error"}
         logger.error("Lỗi khi xóa vùng / inpaint ảnh: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=f"Lỗi xử lý xóa vùng ảnh: {exc}")
 
@@ -655,10 +877,22 @@ async def api_inpaint_batch(
     upscale_model_key: str = Form(DEFAULT_MODEL_KEY),
     upscale_target_mode: str = Form("4k"),
     upscale_color_mode: str = Form("ycbcr"),
+    rel_dirs_json: Optional[str] = Form(None),
+    naming_mode: str = Form("keep"),
+    output_suffix: str = Form("_clean"),
 ):
     """Xóa dấu góc / vùng chọn hàng loạt cho nhiều ảnh bằng khung kéo trực tiếp và/hoặc cọ bôi."""
     if not files:
         raise HTTPException(status_code=400, detail="Vui lòng chọn ít nhất 1 ảnh để xử lý hàng loạt.")
+
+    rel_dirs: List[str] = []
+    if rel_dirs_json:
+        try:
+            parsed_rel = json.loads(rel_dirs_json)
+            if isinstance(parsed_rel, list):
+                rel_dirs = [str(x or "") for x in parsed_rel]
+        except Exception:
+            rel_dirs = []
 
     shared_brush_pil: Optional[Image.Image] = None
     if mask_file is not None:
@@ -687,7 +921,7 @@ async def api_inpaint_batch(
     results = []
     errors = []
 
-    for upload in files:
+    for idx, upload in enumerate(files):
         try:
             if not _is_supported_image_upload(upload):
                 errors.append({"filename": upload.filename, "error": "Không phải tệp hình ảnh hợp lệ."})
@@ -755,22 +989,29 @@ async def api_inpaint_batch(
                 item_elapsed = round(item_elapsed + float(up_res["elapsed_seconds"]), 2)
                 upscaled = True
 
-            session_id = uuid.uuid4().hex[:8]
-            original_stem = Path(upload.filename or "batch_image").stem or "batch_image"
-            ext = (output_format or "png").lower()
+            original_stem = _sanitize_filename_stem(Path(upload.filename or "batch_image").stem, fallback="batch_image")
+            ext = (output_format or "png").lower().lstrip(".")
             if ext not in ("png", "jpg", "jpeg", "webp"):
                 ext = "png"
-            suffix = "clean_4k" if upscaled else "clean"
-            output_filename = f"{session_id}_{suffix}_{original_stem}.{ext}"
-            output_path = get_output_dir() / output_filename
-            _save_pil_image(final_image, output_path, ext)
+            file_rel_dir = rel_dirs[idx] if idx < len(rel_dirs) else ""
+            output_path, output_rel_posix = _build_unique_output_path(
+                get_output_dir(),
+                rel_dir=file_rel_dir,
+                stem=original_stem,
+                ext=ext,
+                naming_mode=naming_mode,
+                suffix=output_suffix,
+            )
+            _save_pil_image(final_image, output_path, ext, quality=98, keep_icc=True, icc_profile=pil_image.info.get("icc_profile"))
 
             out_w, out_h = final_image.size
+            encoded_rel = _encode_rel_url_path(output_rel_posix)
             results.append({
                 "filename": upload.filename,
-                "output_filename": output_filename,
-                "output_url": f"/files/outputs/{output_filename}",
-                "download_url": f"/api/download/{output_filename}",
+                "output_filename": output_path.name,
+                "output_rel_path": output_rel_posix,
+                "output_url": f"/files/outputs/{encoded_rel}",
+                "download_url": f"/api/download/{encoded_rel}",
                 "original_size": res["orig_size"],
                 "output_size": [out_w, out_h],
                 "elapsed_seconds": item_elapsed,
@@ -788,6 +1029,101 @@ async def api_inpaint_batch(
         "total_elapsed_seconds": round(time.time() - batch_start, 2),
         "results": results,
         "errors": errors,
+    }
+
+
+@app.post("/api/convert-rename")
+async def api_convert_rename(
+    file: UploadFile = File(...),
+    rel_dir: str = Form(""),
+    target_format: str = Form("keep"),
+    quality: int = Form(95),
+    webp_lossless: bool = Form(False),
+    bg_color: str = Form("#ffffff"),
+    keep_icc: bool = Form(True),
+    strip_exif: bool = Form(True),
+    lowercase_ext: bool = Form(True),
+    normalize_jpeg: bool = Form(True),
+    new_stem: str = Form(""),
+):
+    """Đổi đuôi (định dạng) và/hoặc đổi tên ảnh hàng loạt (xử lý từng ảnh cho tiến trình realtime)."""
+    if not _is_supported_image_upload(file):
+        raise HTTPException(status_code=400, detail="Vui lòng tải lên tệp hình ảnh hợp lệ (PNG, JPG, WEBP, BMP, TIFF).")
+
+    t0 = time.time()
+    contents = await file.read()
+    input_bytes = len(contents)
+    orig_path = Path(file.filename or "image.png")
+    orig_ext_raw = orig_path.suffix.lstrip(".") or "png"
+
+    try:
+        raw_img = Image.open(io.BytesIO(contents))
+        orig_icc = raw_img.info.get("icc_profile")
+        orig_exif = raw_img.info.get("exif")
+        pil_image = ImageOps.exif_transpose(raw_img)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Không thể đọc tệp ảnh: {exc}")
+
+    fmt_req = (target_format or "keep").strip().lower()
+    if fmt_req == "keep":
+        out_ext = orig_ext_raw.lower() if lowercase_ext else orig_ext_raw
+        if normalize_jpeg and out_ext.lower() == "jpeg":
+            out_ext = "jpg" if lowercase_ext else "JPG"
+        if out_ext.lower() not in ("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"):
+            out_ext = "png"
+    else:
+        out_ext = fmt_req
+        if normalize_jpeg and out_ext == "jpeg":
+            out_ext = "jpg"
+        if not lowercase_ext:
+            out_ext = out_ext.upper()
+
+    desired_stem = _sanitize_filename_stem(new_stem or orig_path.stem, fallback="image")
+    output_path, output_rel_posix = _build_unique_output_path(
+        get_output_dir(),
+        rel_dir=rel_dir,
+        stem=desired_stem,
+        ext=out_ext,
+        naming_mode="keep",
+        suffix="",
+    )
+
+    try:
+        await asyncio.to_thread(
+            _save_pil_image,
+            pil_image,
+            output_path,
+            out_ext.lower(),
+            quality=quality,
+            webp_lossless=webp_lossless,
+            bg_color=bg_color,
+            keep_icc=keep_icc,
+            strip_exif=strip_exif,
+            exif_bytes=orig_exif,
+            icc_profile=orig_icc,
+        )
+    except Exception as exc:
+        logger.error("Lỗi khi convert-rename %s: %s", file.filename, exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Lỗi chuyển đổi ảnh: {exc}")
+
+    output_bytes = output_path.stat().st_size
+    size_delta_pct = round(((output_bytes - input_bytes) / max(1, input_bytes)) * 100, 1)
+    encoded_rel = _encode_rel_url_path(output_rel_posix)
+    w, h = pil_image.size
+
+    return {
+        "success": True,
+        "original_filename": file.filename,
+        "output_filename": output_path.name,
+        "output_rel_path": output_rel_posix,
+        "output_url": f"/files/outputs/{encoded_rel}",
+        "download_url": f"/api/download/{encoded_rel}",
+        "output_format": out_ext,
+        "dimensions": [w, h],
+        "input_bytes": input_bytes,
+        "output_bytes": output_bytes,
+        "size_delta_pct": size_delta_pct,
+        "elapsed_seconds": round(time.time() - t0, 2),
     }
 
 @app.post("/api/crop-downsize")
@@ -1078,22 +1414,40 @@ def get_local_thumbnail(path: str):
 
 @app.get("/api/history")
 def get_recent_history():
-    """Lấy danh sách các ảnh 4K vừa tạo gần đây từ thư mục output hiện tại hoặc mặc định"""
+    """Lấy danh sách các ảnh vừa tạo gần đây (gồm cả thư mục con trong outputs, trừ material_renders)."""
     active_dir = get_output_dir()
-    files = list(active_dir.glob("*.*"))
-    if active_dir.resolve() != OUTPUTS_DIR.resolve() and OUTPUTS_DIR.exists():
-        existing_names = {f.name for f in files}
-        for f in OUTPUTS_DIR.glob("*.*"):
-            if f.name not in existing_names:
-                files.append(f)
-    # Sắp xếp theo thời gian mới nhất
-    files.sort(key=lambda x: x.stat().st_mtime, reverse=True)
+    supported_exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+    entries: List[tuple[Path, str]] = []
+    seen_rel: set[str] = set()
+
+    def _collect(root: Path):
+        if not root.exists():
+            return
+        for p in root.rglob("*"):
+            if not p.is_file() or p.suffix.lower() not in supported_exts:
+                continue
+            try:
+                rel = p.relative_to(root).as_posix()
+            except ValueError:
+                continue
+            if rel.startswith("material_renders/"):
+                continue
+            if rel not in seen_rel:
+                seen_rel.add(rel)
+                entries.append((p, rel))
+
+    _collect(active_dir)
+    if active_dir.resolve() != OUTPUTS_DIR.resolve():
+        _collect(OUTPUTS_DIR)
+
+    entries.sort(key=lambda item: item[0].stat().st_mtime, reverse=True)
     history = []
-    for f in files[:30]:
+    for f, rel in entries[:40]:
+        encoded_rel = _encode_rel_url_path(rel)
         history.append({
-            "filename": f.name,
-            "url": f"/files/outputs/{f.name}",
-            "download_url": f"/api/download/{f.name}",
+            "filename": rel,
+            "url": f"/files/outputs/{encoded_rel}",
+            "download_url": f"/api/download/{encoded_rel}",
             "size_mb": round(f.stat().st_size / (1024 * 1024), 2),
             "created_at": time.strftime("%H:%M:%S %d/%m/%Y", time.localtime(f.stat().st_mtime))
         })
@@ -1114,6 +1468,9 @@ def download_file(filename: str):
         ".jpg": "image/jpeg",
         ".jpeg": "image/jpeg",
         ".webp": "image/webp",
+        ".bmp": "image/bmp",
+        ".tif": "image/tiff",
+        ".tiff": "image/tiff",
         ".zip": "application/zip"
     }
     media_type = media_types.get(ext, "application/octet-stream")

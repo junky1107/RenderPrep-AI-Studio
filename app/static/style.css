@@ -7314,3 +7314,421 @@ input[type="range"].inpaint-range:focus-visible,
 .mat-master-export-bar {
   padding: 8px 14px !important;
 }
+
+/* ==========================================================================
+   Unified Studio Batch Progress Bar, Naming Inputs & Batch Convert/Rename Tab
+   ========================================================================== */
+
+.studio-text-input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 15, 28, 0.78);
+  color: var(--text-main, #f1f5f9);
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.studio-text-input:focus {
+  border-color: rgba(6, 182, 212, 0.65);
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.18);
+}
+
+.studio-batch-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(12, 20, 36, 0.85);
+  border: 1px solid rgba(6, 182, 212, 0.34);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.studio-batch-progress.is-done {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.studio-batch-progress.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.studio-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.studio-progress-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.studio-progress-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.studio-progress-count {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #22d3ee;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-batch-progress.is-done .studio-progress-count {
+  color: #34d399;
+}
+
+.studio-stop-btn {
+  padding: 4px 10px !important;
+  font-size: 11.5px !important;
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  color: #fca5a5 !important;
+}
+
+.studio-stop-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18) !important;
+  color: #fff !important;
+}
+
+/* Native <progress> custom styling (per Modern Web Guidance) */
+progress.studio-progress-el {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  inline-size: 100%;
+  block-size: 10px;
+  border-radius: 1e5px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+progress.studio-progress-el::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.studio-progress-el::-webkit-progress-value {
+  background: linear-gradient(90deg, #06b6d4, #10b981);
+  border-radius: 1e5px;
+  transition: inline-size 0.28s ease;
+}
+
+progress.studio-progress-el::-moz-progress-bar {
+  background: linear-gradient(90deg, #06b6d4, #10b981);
+  border-radius: 1e5px;
+  transition: inline-size 0.28s ease;
+}
+
+.studio-batch-progress.is-error progress.studio-progress-el::-webkit-progress-value {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
+
+.studio-batch-progress.is-error progress.studio-progress-el::-moz-progress-bar {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
+
+.studio-progress-step {
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.batch-folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(6, 182, 212, 0.3);
+  color: #67e8f9;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inpaint-batch-item.status-running {
+  border-color: rgba(6, 182, 212, 0.55);
+  box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.25);
+}
+
+.inpaint-batch-item-status.running {
+  color: #22d3ee;
+  font-weight: 600;
+}
+
+#upscaleBatchPane.dragover {
+  border-color: rgba(6, 182, 212, 0.75) !important;
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.25) inset;
+}
+
+/* Batch Convert & Rename Tab */
+.convert-rename-view {
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.cr-control-panel {
+  padding: 14px !important;
+  gap: 10px !important;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.cr-checks-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.cr-rules-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cr-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.cr-seq-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cr-mini-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cr-mini-field label {
+  font-size: 11.5px;
+  color: var(--text-muted, #94a3b8);
+}
+
+.cr-workspace {
+  padding: 14px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100vh - 186px);
+  overflow: hidden;
+}
+
+.cr-dropzone .inpaint-batch-drop-btns .btn-primary,
+.inpaint-batch-dropzone .inpaint-batch-drop-btns .btn-primary {
+  width: auto !important;
+  padding: 8px 16px !important;
+  font-size: 13px !important;
+}
+
+.cr-summary-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cr-empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+}
+
+/* Responsive Preview Table (sticky header + container query) */
+.cr-table-wrapper {
+  flex: 1;
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: calc(100vh - 340px);
+  min-block-size: 240px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 13, 24, 0.65);
+  container-type: inline-size;
+}
+
+.cr-preview-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+
+.cr-preview-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: rgba(15, 23, 42, 0.96);
+}
+
+.cr-preview-table th,
+.cr-preview-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  vertical-align: middle;
+}
+
+.cr-preview-table thead th {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.cr-preview-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.cr-preview-table tbody tr.status-running {
+  background: rgba(6, 182, 212, 0.08);
+}
+
+.cr-preview-table tbody tr.status-done {
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.cr-preview-table tbody tr.status-error {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.cr-col-idx {
+  width: 40px;
+  color: #64748b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cr-col-orig,
+.cr-col-new {
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cr-col-new strong {
+  color: #67e8f9;
+  font-weight: 600;
+}
+
+.cr-col-size {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cr-muted {
+  color: #94a3b8;
+}
+
+.cr-size-down {
+  color: #34d399;
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.cr-size-up {
+  color: #fbbf24;
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.cr-warn-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.cr-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.cr-status-pill.pending {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.cr-status-pill.running {
+  background: rgba(6, 182, 212, 0.2);
+  color: #22d3ee;
+}
+
+.cr-status-pill.done {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.cr-status-pill.error {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+@container (width < 600px) {
+  .cr-preview-table,
+  .cr-preview-table thead,
+  .cr-preview-table tbody,
+  .cr-preview-table tr,
+  .cr-preview-table th,
+  .cr-preview-table td {
+    display: block;
+  }
+
+  .cr-preview-table thead {
+    display: none;
+  }
+
+  .cr-preview-table tbody tr {
+    margin-block-end: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 6px;
+  }
+
+  .cr-preview-table th,
+  .cr-preview-table td {
+    border-bottom: none;
+    padding: 3px 6px;
+    max-width: none;
+  }
+}

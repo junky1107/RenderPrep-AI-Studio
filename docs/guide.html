@@ -40,7 +40,8 @@
       max-width: 1240px; margin: 0 auto; padding: 12px 24px;
       display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: #fff; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; color: #fff; text-decoration: none; transition: opacity 0.15s ease; }
+    .brand:hover { text-decoration: none; opacity: 0.88; color: #fff; }
     .brand-badge {
       font-size: 11px; padding: 2px 8px; border-radius: 999px;
       background: rgba(6, 182, 212, 0.16); border: 1px solid rgba(6, 182, 212, 0.45); color: #67e8f9;
@@ -150,14 +151,15 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
+      <a class="brand" href="index.html" title="Back to Home">
         <span>RenderPrep AI Studio</span>
         <span class="brand-badge">User Guide v1.0</span>
-      </div>
+      </a>
       <nav class="top-nav" aria-label="Guide sections">
         <a href="#sec-upscale" data-en="AI Upscale" data-vi="Nâng Cấp AI">AI Upscale</a>
         <a href="#sec-crop" data-en="Crop &amp; Downsize" data-vi="Crop &amp; Downsize">Crop &amp; Downsize</a>
         <a href="#sec-eraser" data-en="Smart Eraser" data-vi="Xóa Vật Thể">Smart Eraser</a>
+        <a href="#sec-convert" data-en="Convert &amp; Rename" data-vi="Đổi Đuôi &amp; Tên">Convert &amp; Rename</a>
         <a href="#sec-material" data-en="3D Material Studio" data-vi="Vật Liệu 3D">3D Material Studio</a>
         <a href="#sec-gallery" data-en="Output Gallery" data-vi="Thư Viện Xuất">Output Gallery</a>
         <div class="lang-pill" role="group" aria-label="Guide language">
@@ -176,17 +178,18 @@
         <li><a href="#sec-upscale" data-en="1. AI Upscale (Single &amp; Batch)" data-vi="1. Nâng Cấp AI (Đơn &amp; Hàng Loạt)">1. AI Upscale (Single &amp; Batch)</a></li>
         <li><a href="#sec-crop" data-en="2. Crop &amp; Downsize" data-vi="2. Crop &amp; Downsize Chuẩn Mẫu">2. Crop &amp; Downsize</a></li>
         <li><a href="#sec-eraser" data-en="3. Smart Eraser (Big-LaMa)" data-vi="3. Xóa Vật Thể &amp; Dấu Góc AI">3. Smart Eraser (Big-LaMa)</a></li>
-        <li><a href="#sec-material" data-en="4. 3D Material Studio" data-vi="4. Studio Vật Liệu 3D">4. 3D Material Studio</a></li>
-        <li><a href="#sec-gallery" data-en="5. Output Gallery &amp; Shortcuts" data-vi="5. Lịch Sử Xuất &amp; Phím Tắt">5. Output Gallery &amp; Shortcuts</a></li>
+        <li><a href="#sec-convert" data-en="4. Batch Convert &amp; Rename" data-vi="4. Đổi Đuôi &amp; Đổi Tên Hàng Loạt">4. Batch Convert &amp; Rename</a></li>
+        <li><a href="#sec-material" data-en="5. 3D Material Studio" data-vi="5. Studio Vật Liệu 3D">5. 3D Material Studio</a></li>
+        <li><a href="#sec-gallery" data-en="6. Output Gallery &amp; Shortcuts" data-vi="6. Lịch Sử Xuất &amp; Phím Tắt">6. Output Gallery &amp; Shortcuts</a></li>
       </ul>
     </aside>
 
     <main class="content">
       <section class="hero-box" id="sec-quickstart">
         <h1 data-en="RenderPrep AI Studio v1.0 — Official User Guide" data-vi="RenderPrep AI Studio v1.0 — Hướng Dẫn Sử Dụng Chi Tiết">RenderPrep AI Studio v1.0 — Official User Guide</h1>
-        <p data-en="100% offline Windows desktop studio powered by ONNX Runtime DirectML (supports NVIDIA, AMD, and Intel GPUs). Follow this step-by-step illustrated guide to master all 5 studio tabs."
-           data-vi="Bộ công cụ AI chạy 100% offline trên Windows bằng ONNX Runtime DirectML (hỗ trợ card NVIDIA, AMD và Intel). Dưới đây là hướng dẫn trực quan từng tab kèm hình ảnh thực tế của phần mềm.">
-          100% offline Windows desktop studio powered by ONNX Runtime DirectML (supports NVIDIA, AMD, and Intel GPUs). Follow this step-by-step illustrated guide to master all 5 studio tabs.
+        <p data-en="100% offline Windows desktop studio powered by ONNX Runtime DirectML (supports NVIDIA, AMD, and Intel GPUs). Follow this step-by-step illustrated guide to master all 6 studio tabs."
+           data-vi="Bộ công cụ AI chạy 100% offline trên Windows bằng ONNX Runtime DirectML (hỗ trợ card NVIDIA, AMD và Intel). Dưới đây là hướng dẫn trực quan từng tab kèm hình ảnh thực tế của cả 6 tab trong phần mềm.">
+          100% offline Windows desktop studio powered by ONNX Runtime DirectML (supports NVIDIA, AMD, and Intel GPUs). Follow this step-by-step illustrated guide to master all 6 studio tabs.
         </p>
         <div class="steps-grid" style="margin-top: 16px;">
           <div class="step-card">
@@ -249,10 +252,10 @@
             </p>
           </div>
           <div class="step-card">
-            <h3 data-en="Step 3 — Drop Image(s) &amp; Compare" data-vi="Bước 3 — Thả Ảnh &amp; So Sánh">Step 3 — Drop Image(s) &amp; Compare</h3>
-            <p data-en="Drag an image into Single mode (or switch to Batch Queue for multiple images) and click START AI UPSCALE. Inspect results using the interactive split slider and 1×/2×/3.5× zoom."
-               data-vi="Kéo thả ảnh vào chế độ Ảnh Đơn (hoặc bật Hàng Loạt để chạy nhiều ảnh) rồi nhấn BẮT ĐẦU NÂNG CẤP AI. Kéo thanh trượt chia đôi và zoom 1×/2×/3.5× để soi chi tiết.">
-              Drag an image into Single mode (or switch to Batch Queue for multiple images) and click START AI UPSCALE. Inspect results using the interactive split slider and 1×/2×/3.5× zoom.
+            <h3 data-en="Step 3 — Folders, Naming &amp; Live Progress" data-vi="Bước 3 — Thư Mục, Tên File &amp; Tiến Trình">Step 3 — Folders, Naming &amp; Live Progress</h3>
+            <p data-en="Drop images or an entire folder into Batch Queue — folder names are mirrored inside outputs/. Choose Keep Original Name or Original + Custom Suffix (e.g. _4k; conflicts auto-append _1), and monitor per-image tile progress with an instant Stop button."
+               data-vi="Kéo thả ảnh hoặc cả thư mục vào Hàng Loạt — tên thư mục đầu vào được giữ nguyên trong outputs/. Chọn Giữ nguyên tên gốc hoặc Tên gốc + Đuôi tùy chọn (VD _4k; trùng tên tự thêm _1) và theo dõi thanh tiến trình từng ảnh + từng mảnh tile.">
+              Drop images or an entire folder into Batch Queue — folder names are mirrored inside outputs/. Choose Keep Original Name or Original + Custom Suffix (e.g. _4k; conflicts auto-append _1), and monitor per-image tile progress with an instant Stop button.
             </p>
           </div>
         </div>
@@ -329,20 +332,65 @@
             </p>
           </div>
           <div class="step-card">
-            <h3 data-en="Batch Mode: Drag Box or Brush" data-vi="Hàng Loạt: Kéo Khung hoặc Bôi Cọ">Batch Mode: Drag Box or Brush</h3>
-            <p data-en="Select multiple images, then drag a rectangle directly over the target spot (drag corners to resize) OR switch to Brush to paint directly. Step through images with ◀ / ▶ to confirm alignment before running!"
-               data-vi="Chọn nhiều ảnh cùng lúc, kéo chuột khoanh trực tiếp khung lên đúng vị trí dấu (kéo 4 chấm góc để co giãn) HOẶC bấm Tô Cọ để bôi trực tiếp. Bấm ◀ / ▶ để kiểm tra khớp trên các ảnh khác rồi chạy!">
-              Select multiple images, then drag a rectangle directly over the target spot (drag corners to resize) OR switch to Brush to paint directly. Step through images with ◀ / ▶ to confirm alignment before running!
+            <h3 data-en="Batch Mode: Folders, Drag Box &amp; Progress" data-vi="Hàng Loạt: Thư Mục, Kéo Khung &amp; Tiến Trình">Batch Mode: Folders, Drag Box &amp; Progress</h3>
+            <p data-en="Select multiple images or drop an entire folder (folder structure is preserved in outputs/). Drag a clean selection box directly over the target spot OR paint with Brush, choose Keep Original / Custom Suffix (_clean, auto _1 on conflict), and track live per-image progress (Erase → 4K Upscale → Save)."
+               data-vi="Chọn nhiều ảnh hoặc kéo cả thư mục vào (giữ nguyên tên thư mục trong outputs/). Kéo khung trực tiếp lên vị trí dấu HOẶC dùng Tô Cọ, chọn giữ nguyên tên gốc hay thêm đuôi (_clean, trùng tên tự thêm _1), theo dõi tiến trình từng ảnh (Xóa → Nâng cấp 4K → Lưu).">
+              Select multiple images or drop an entire folder (folder structure is preserved in outputs/). Drag a clean selection box directly over the target spot OR paint with Brush, choose Keep Original / Custom Suffix (_clean, auto _1 on conflict), and track live per-image progress (Erase → 4K Upscale → Save).
             </p>
           </div>
         </div>
       </section>
 
-      <!-- TAB 4: 3D MATERIAL STUDIO -->
-      <section class="guide-section" id="sec-material">
+      <!-- TAB 4: BATCH CONVERT & RENAME -->
+      <section class="guide-section" id="sec-convert">
         <div class="sec-head">
           <span class="sec-num">4</span>
-          <h2 data-en="3D Material Studio (3ds Max, Corona, V-Ray, SketchUp &amp; D5)" data-vi="Tab 4: Studio Vật Liệu 3D (3ds Max, Corona, V-Ray, SketchUp &amp; D5)">3D Material Studio (3ds Max, Corona, V-Ray, SketchUp &amp; D5)</h2>
+          <h2 data-en="Batch Convert Format &amp; Rename" data-vi="Tab 4: Đổi Đuôi &amp; Đổi Tên Ảnh Hàng Loạt">Batch Convert Format &amp; Rename</h2>
+        </div>
+        <p class="sec-lead"
+           data-en="Convert entire folders between JPG, PNG, WebP (lossy or lossless), BMP, and TIFF while batch-renaming with live Old → New preview, ICC color lock, EXIF stripping, folder mirroring, and automatic _1 collision protection."
+           data-vi="Đổi định dạng hàng loạt giữa JPG, PNG, WebP (thường hoặc Lossless), BMP và TIFF kết hợp đổi tên thông minh có bảng xem trước Tên cũ → Tên mới, giữ nguyên ICC màu, xóa EXIF, giữ cấu trúc thư mục và tự thêm _1 nếu trùng tên.">
+          Convert entire folders between JPG, PNG, WebP (lossy or lossless), BMP, and TIFF while batch-renaming with live Old → New preview, ICC color lock, EXIF stripping, folder mirroring, and automatic _1 collision protection.
+        </p>
+
+        <figure class="shot-figure">
+          <img src="assets/guide/tab-convert-rename.jpg" alt="RenderPrep AI Studio — Batch Convert & Rename tab">
+          <figcaption data-en="Convert &amp; Rename tab: format &amp; quality controls, flexible rename rules (suffix, prefix, find/replace, numbering, accent removal), live preview table, and unified progress bar."
+                      data-vi="Tab Đổi Đuôi &amp; Đổi Tên: tùy chọn định dạng &amp; chất lượng, quy tắc đổi tên đa dạng (hậu tố, tiền tố, tìm &amp; thay thế, đánh số, bỏ dấu tiếng Việt), bảng xem trước trực tiếp và thanh tiến trình.">
+            Convert &amp; Rename tab: format &amp; quality controls, flexible rename rules (suffix, prefix, find/replace, numbering, accent removal), live preview table, and unified progress bar.
+          </figcaption>
+        </figure>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <h3 data-en="1. Format &amp; Color Options" data-vi="1. Đổi Đuôi &amp; Bảo Toàn Màu">1. Format &amp; Color Options</h3>
+            <p data-en="Keep original format or convert to JPG, PNG, WebP (with Lossless option), BMP, or TIFF. Pick a fill color for transparent PNGs, normalize .jpeg → .jpg, keep ICC profiles, and strip EXIF metadata."
+               data-vi="Giữ đuôi gốc hoặc đổi sang JPG, PNG, WebP (có Lossless), BMP, TIFF. Chọn màu nền lấp vùng trong suốt PNG, chuẩn hóa .jpeg → .jpg, giữ ICC màu và xóa EXIF.">
+              Keep original format or convert to JPG, PNG, WebP (with Lossless option), BMP, or TIFF. Pick a fill color for transparent PNGs, normalize .jpeg → .jpg, keep ICC profiles, and strip EXIF metadata.
+            </p>
+          </div>
+          <div class="step-card">
+            <h3 data-en="2. Flexible Batch Rename" data-vi="2. Đổi Tên Hàng Loạt Linh Hoạt">2. Flexible Batch Rename</h3>
+            <p data-en="Keep original names, add custom Suffix (_clean, _web) or Prefix, Find &amp; Replace text, apply Pattern + Sequential Numbering (Render_001), change letter case, or strip Vietnamese accents &amp; spaces for 3D software."
+               data-vi="Giữ tên gốc, thêm Hậu tố (_clean, _web) hoặc Tiền tố, Tìm &amp; Thay thế, đặt Tên mẫu + Đánh số (Render_001), đổi chữ hoa/thường hoặc bỏ dấu tiếng Việt &amp; khoảng trắng cho phần mềm 3D.">
+              Keep original names, add custom Suffix (_clean, _web) or Prefix, Find &amp; Replace text, apply Pattern + Sequential Numbering (Render_001), change letter case, or strip Vietnamese accents &amp; spaces for 3D software.
+            </p>
+          </div>
+          <div class="step-card">
+            <h3 data-en="3. Live Preview &amp; ZIP Export" data-vi="3. Xem Trước &amp; Xuất ZIP">3. Live Preview &amp; ZIP Export</h3>
+            <p data-en="Verify every Old → New filename before running (duplicate names show an amber _1 badge). Track live progress, compare total size before/after, and download all outputs as a folder-preserving ZIP."
+               data-vi="Kiểm tra từng dòng Tên cũ → Tên mới ngay trước khi chạy (tên trùng hiện nhãn _1). Theo dõi tiến trình, đối chiếu dung lượng trước/sau và tải toàn bộ thành file ZIP giữ cấu trúc thư mục.">
+              Verify every Old → New filename before running (duplicate names show an amber _1 badge). Track live progress, compare total size before/after, and download all outputs as a folder-preserving ZIP.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: 3D MATERIAL STUDIO -->
+      <section class="guide-section" id="sec-material">
+        <div class="sec-head">
+          <span class="sec-num">5</span>
+          <h2 data-en="3D Material Studio (3ds Max, Corona, V-Ray, SketchUp &amp; D5)" data-vi="Tab 5: Studio Vật Liệu 3D (3ds Max, Corona, V-Ray, SketchUp &amp; D5)">3D Material Studio (3ds Max, Corona, V-Ray, SketchUp &amp; D5)</h2>
         </div>
         <p class="sec-lead"
            data-en="Auto-pair Base Color, Bump, Normal, and Noise maps from a folder, preview materials on an interactive 3D sphere or product ring, render path-traced references with bundled Blender Cycles, and export 1-click library scripts."
@@ -383,16 +431,16 @@
         </div>
       </section>
 
-      <!-- TAB 5: GALLERY & SHORTCUTS -->
+      <!-- TAB 6: GALLERY & SHORTCUTS -->
       <section class="guide-section" id="sec-gallery">
         <div class="sec-head">
-          <span class="sec-num">5</span>
-          <h2 data-en="Output Gallery &amp; Keyboard Shortcuts" data-vi="Tab 5: Lịch Sử Xuất Ảnh &amp; Phím Tắt Nhanh">Output Gallery &amp; Keyboard Shortcuts</h2>
+          <span class="sec-num">6</span>
+          <h2 data-en="Output Gallery &amp; Keyboard Shortcuts" data-vi="Tab 6: Lịch Sử Xuất Ảnh &amp; Phím Tắt Nhanh">Output Gallery &amp; Keyboard Shortcuts</h2>
         </div>
         <p class="sec-lead"
-           data-en="Browse, preview, and download every image exported by AI Upscale, Smart Eraser, and Crop &amp; Downsize directly from your local outputs folder."
-           data-vi="Xem lại, mở lớn và tải về toàn bộ ảnh đã xuất từ các tab Nâng Cấp AI, Xóa Vật Thể và Crop &amp; Downsize ngay trong thư mục outputs trên máy tính.">
-          Browse, preview, and download every image exported by AI Upscale, Smart Eraser, and Crop &amp; Downsize directly from your local outputs folder.
+           data-en="Browse, preview, and download every image exported by AI Upscale, Smart Eraser, Crop &amp; Downsize, and Convert &amp; Rename — including subfolders inside your local outputs folder."
+           data-vi="Xem lại, mở lớn và tải về toàn bộ ảnh đã xuất từ các tab Nâng Cấp AI, Xóa Vật Thể, Crop &amp; Downsize và Đổi Đuôi &amp; Tên — bao gồm cả các thư mục con trong outputs.">
+          Browse, preview, and download every image exported by AI Upscale, Smart Eraser, Crop &amp; Downsize, and Convert &amp; Rename — including subfolders inside your local outputs folder.
         </p>
 
         <figure class="shot-figure">

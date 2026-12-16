@@ -357,6 +357,9 @@
     ["MÀU GỐC", "BASE COLOR"],
     ["📂 Chọn Lại Ảnh Này", "📂 Replace This Map"],
     ["Đang nạp ảnh gốc full-res...", "Loading full-resolution image..."],
+    ["⏳ Sẵn sàng xóa vùng chọn", "⏳ Ready to erase"],
+    ["📁 Chọn Thư Mục", "📁 Select Folder"],
+    ["📂 Chọn Thư Mục", "📂 Select Folder"],
   ];
 
   // Dynamic phrase regex rules (for counts & interpolated labels like "2 vật liệu", "Trái (45°)")
@@ -367,6 +370,8 @@
     [/^Phải\s*\(([^)]+)\)$/i, "Right ($1)"],
     [/^Trái\s*\(([^)]+)\)$/i, "Left ($1)"],
     [/^Vật liệu:\s*(.+)$/i, "Material: $1"],
+    [/^Đang xử lý\s+(\d+)\s+ảnh bằng\s+(.+)\.\.\.$/i, "Processing $1 images with $2..."],
+    [/^Ảnh\s+(\d+\/\d+):\s*(.+)$/i, "Image $1: $2"],
   ];
 
   const viToEn = new Map();
@@ -432,6 +437,12 @@
 
       // Translate common input placeholders cleanly
       root.querySelectorAll("input[placeholder]").forEach((inp) => {
+        const phEn = inp.getAttribute("data-i18n-placeholder-en");
+        const phVi = inp.getAttribute("data-i18n-placeholder-vi");
+        if (phEn && phVi) {
+          inp.setAttribute("placeholder", targetLang === "vi" ? phVi : phEn);
+          return;
+        }
         const ph = inp.getAttribute("placeholder") || "";
         if (!inp.dataset.origPh) inp.dataset.origPh = ph;
         if (targetLang === "en") {

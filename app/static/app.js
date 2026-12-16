@@ -122,7 +122,7 @@ async function initHardwareInfo() {
   }
 }
 
-// 2. Chuyển đổi tab điều hướng (5 tab gọn gàng)
+// 2. Chuyển đổi tab điều hướng (6 tab gọn gàng)
 function switchTab(tabName) {
   if (tabName === "batch") {
     switchTab("single");
@@ -130,7 +130,7 @@ function switchTab(tabName) {
     return;
   }
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  const viewIds = ["viewSingle", "viewCropDownsize", "viewInpaint", "viewMaterial3D", "viewGallery"];
+  const viewIds = ["viewSingle", "viewCropDownsize", "viewInpaint", "viewConvertRename", "viewMaterial3D", "viewGallery"];
   viewIds.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
@@ -148,6 +148,14 @@ function switchTab(tabName) {
     document.getElementById("viewInpaint").style.display = "flex";
     if (typeof onInpaintTabActivated === "function") {
       onInpaintTabActivated();
+    }
+  } else if (tabName === "convert-rename") {
+    const tabBtn = document.getElementById("tabConvertRename");
+    const viewEl = document.getElementById("viewConvertRename");
+    if (tabBtn) tabBtn.classList.add("active");
+    if (viewEl) viewEl.style.display = "grid";
+    if (typeof onConvertRenameTabActivated === "function") {
+      onConvertRenameTabActivated();
     }
   } else if (tabName === "material-3d") {
     document.getElementById("tabMaterial3D").classList.add("active");
@@ -224,6 +232,52 @@ function initSelectionControls() {
       selectedTargetRes = btn.getAttribute("data-res");
       updatePredictedTargetRes();
     });
+  });
+
+  // Upscale Output Naming Rule toggle
+  const upNamingSel = document.getElementById("upscaleNamingMode");
+  const upSuffixRow = document.getElementById("upscaleSuffixRow");
+  const syncUpNaming = () => {
+    if (upNamingSel && upSuffixRow) {
+      upSuffixRow.style.display = upNamingSel.value === "suffix" ? "flex" : "none";
+    }
+  };
+  if (upNamingSel) {
+    upNamingSel.addEventListener("change", syncUpNaming);
+    syncUpNaming();
+  }
+
+  // Drag & Drop (files or folders) on Upscale Batch pane
+  const upBatchPane = document.getElementById("upscaleBatchPane");
+  if (upBatchPane) {
+    ["dragenter", "dragover"].forEach(ev => {
+      upBatchPane.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        upBatchPane.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach(ev => {
+      upBatchPane.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        upBatchPane.classList.remove("dragover");
+      });
+    });
+    upBatchPane.addEventListener("drop", async (e) => {
+      if (!e.dataTransfer) return;
+      if (window.StudioBatchHelpers) {
+        const entries = await window.StudioBatchHelpers.extractDroppedImageEntries(e.dataTransfer);
+        if (entries.length > 0) loadUpscaleBatchEntries(entries);
+      } else if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handleBatchSelected({ target: { files: e.dataTransfer.files } });
+      }
+    });
+  }
+
+  window.addEventListener("renderprep:langchange", () => {
+    renderBatchProgressBox();
+    if (batchQueueItems.length > 0) renderBatchGrid();
   });
 }
 
@@ -594,8 +648,13 @@ async function startSingleUpscale() {
   const chkGlass = document.getElementById("chkGlassMode");
   const glassMode = chkGlass ? chkGlass.checked : true;
 
+  const _trUp = (en, vi) => (typeof window.getAppLanguage === "function" && window.getAppLanguage() === "vi") ? vi : en;
+
   if (glassMode) {
-    processingSub.textContent = "Đang tối ưu độ khúc xạ thủy tinh & thanh lọc ánh lóa specular";
+    processingSub.textContent = _trUp(
+      "Enhancing glass refraction & specular highlights",
+      "Đang tối ưu độ khúc xạ thủy tinh & thanh lọc ánh lóa specular"
+    );
   }
 
   const clientSessionId = "sess_" + Math.random().toString(36).substring(2, 10);
@@ -603,7 +662,10 @@ async function startSingleUpscale() {
   const progressPercent = document.getElementById("progressPercent");
 
   if (progressBar) progressBar.style.width = "0%";
-  if (progressPercent) progressPercent.textContent = "Đang khởi tạo AI... 0%";
+  if (progressPercent) progressPercent.textContent = _trUp("Initializing AI... 0%", "Đang khởi tạo AI... 0%");
+
+  const namingMode = document.getElementById("upscaleNamingMode")?.value || "keep";
+  const outputSuffix = document.getElementById("upscaleOutputSuffix")?.value || "_4k";
 
   const formData = new FormData();
   formData.append("file", currentFile);
@@ -613,6 +675,8 @@ async function startSingleUpscale() {
   formData.append("output_format", outputFormat);
   formData.append("tile_size", "256");
   formData.append("glass_mode", glassMode ? "true" : "false");
+  formData.append("naming_mode", namingMode);
+  formData.append("output_suffix", outputSuffix);
   formData.append("client_session_id", clientSessionId);
 
   // Polling tiến độ từng mảnh tile mỗi 400ms
@@ -625,10 +689,15 @@ async function startSingleUpscale() {
           const pct = Math.min(100, Math.max(0, pData.pct || 0));
           if (progressBar) progressBar.style.width = `${pct}%`;
           if (progressPercent) {
-            if (pData.current > 0) {
-              progressPercent.textContent = `Đang xử lý mảnh ${pData.current}/${pData.total} (${pct}%)`;
+            if (pData.step === "saving") {
+              progressPercent.textContent = _trUp(`Saving output (${pct}%)...`, `Đang lưu tệp (${pct}%)...`);
+            } else if (pData.current > 0) {
+              progressPercent.textContent = _trUp(
+                `Upscaling tile ${pData.current}/${pData.total} (${pct}%)`,
+                `Đang xử lý mảnh ${pData.current}/${pData.total} (${pct}%)`
+              );
             } else {
-              progressPercent.textContent = `Đang nạp mô hình vào GPU...`;
+              progressPercent.textContent = _trUp("Loading model onto GPU...", "Đang nạp mô hình vào GPU...");
             }
           }
         }
@@ -685,31 +754,150 @@ async function startSingleUpscale() {
   }
 }
 
-// 7. Xử lý Hàng Loạt (Batch)
+// 7. Xử lý Hàng Loạt (Batch AI Upscale) — hỗ trợ thư mục & thanh tiến trình chi tiết
+let batchQueueItems = []; // { file, relDir, relPath, status, stepEn, stepVi, result, error }
+let upscaleBatchProgressState = null;
+let upscaleBatchBusy = false;
+let upscaleBatchStopRequested = false;
+
+function _trBatch(en, vi) {
+  return (typeof window.getAppLanguage === "function" && window.getAppLanguage() === "vi") ? vi : en;
+}
+
+function _escBatchHtml(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function loadUpscaleBatchEntries(entries) {
+  const valid = (entries || []).filter(it => it && it.file);
+  if (valid.length === 0) return;
+  batchQueueItems = valid.map(it => ({
+    file: it.file,
+    relDir: it.relDir || "",
+    relPath: it.relPath || it.file.name,
+    status: "pending",
+    stepEn: "",
+    stepVi: "",
+    result: null,
+    error: null
+  }));
+  batchFilesQueue = batchQueueItems.map(it => it.file);
+  upscaleBatchProgressState = null;
+  renderBatchProgressBox();
+  renderBatchGrid();
+  const btnStart = document.getElementById("btnStartBatch");
+  if (btnStart) btnStart.disabled = batchQueueItems.length === 0;
+}
+
 function handleBatchSelected(e) {
   if (!e.target.files || e.target.files.length === 0) return;
-  batchFilesQueue = Array.from(e.target.files);
+  const entries = window.StudioBatchHelpers
+    ? window.StudioBatchHelpers.normalizeFileListEntries(e.target.files)
+    : Array.from(e.target.files).map(f => ({ file: f, relDir: "", relPath: f.name }));
+  loadUpscaleBatchEntries(entries);
+  if (e.target && "value" in e.target) e.target.value = "";
+}
+
+function clearUpscaleBatchQueue() {
+  if (upscaleBatchBusy) return;
+  batchQueueItems = [];
+  batchFilesQueue = [];
+  upscaleBatchProgressState = null;
+  renderBatchProgressBox();
   renderBatchGrid();
-  document.getElementById("btnStartBatch").disabled = batchFilesQueue.length === 0;
+  const btnStart = document.getElementById("btnStartBatch");
+  if (btnStart) btnStart.disabled = true;
+}
+
+function stopUpscaleBatch() {
+  if (!upscaleBatchBusy) return;
+  upscaleBatchStopRequested = true;
+  renderBatchProgressBox();
+}
+
+function renderBatchProgressBox() {
+  const box = document.getElementById("upscaleBatchProgressBox");
+  if (!box) return;
+  const p = upscaleBatchProgressState;
+  if (!p) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "flex";
+  const titleEl = document.getElementById("upscaleBatchProgressTitle");
+  const countEl = document.getElementById("upscaleBatchProgressCount");
+  const barEl = document.getElementById("upscaleBatchProgressBar");
+  const stepEl = document.getElementById("upscaleBatchProgressStep");
+  const stopBtn = document.getElementById("btnStopUpscaleBatch");
+
+  const pct = Math.max(0, Math.min(100, Math.round(p.pct || 0)));
+  if (titleEl) titleEl.textContent = _trBatch(p.titleEn, p.titleVi);
+  if (countEl) countEl.textContent = `${p.completed}/${p.total} (${pct}%)`;
+  if (barEl) {
+    barEl.max = 100;
+    barEl.value = pct;
+  }
+  if (stepEl) stepEl.textContent = _trBatch(p.stepEn, p.stepVi);
+  if (stopBtn) {
+    stopBtn.style.display = p.active ? "inline-flex" : "none";
+    stopBtn.disabled = Boolean(upscaleBatchStopRequested);
+    stopBtn.textContent = upscaleBatchStopRequested
+      ? _trBatch("Stopping...", "Đang dừng...")
+      : _trBatch("⏹ Stop", "⏹ Dừng");
+  }
+  box.classList.toggle("is-done", Boolean(p.finished && !p.hasError));
+  box.classList.toggle("is-error", Boolean(p.hasError));
 }
 
 function renderBatchGrid() {
   const grid = document.getElementById("batchGrid");
+  if (!grid) return;
+  if (batchQueueItems.length === 0) {
+    grid.innerHTML = `<div class="empty-state">${_trBatch(
+      "No images queued yet. Select images, select a folder, or drag & drop a folder here.",
+      "Chưa có ảnh nào trong hàng đợi. Hãy chọn ảnh, chọn thư mục, hoặc kéo thả thư mục vào đây."
+    )}</div>`;
+    return;
+  }
   grid.innerHTML = "";
 
-  batchFilesQueue.forEach((file, idx) => {
+  batchQueueItems.forEach((item, idx) => {
+    const file = item.file;
     const card = document.createElement("div");
-    card.className = "gallery-card";
+    card.className = `gallery-card batch-status-${item.status}`;
+    const folderTag = item.relDir
+      ? `<div class="batch-folder-chip" title="outputs/${_escBatchHtml(item.relDir)}">📁 ${_escBatchHtml(item.relDir)}</div>`
+      : "";
+
+    let statusBadge = `<span class="pill" id="batchStatus-${idx}">${_trBatch("⏳ Queued", "⏳ Đang chờ")}</span>`;
+    let previewHtml = `
+      <div style="height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(0,0,0,0.35); padding: 10px; font-size: 12px; color: var(--text-dim); text-align: center;">
+        ${folderTag}
+        <span style="word-break: break-all;">${_escBatchHtml(file.name)}</span>
+      </div>`;
+
+    if (item.status === "running") {
+      const txt = _trBatch(item.stepEn || "Processing...", item.stepVi || "Đang xử lý...");
+      statusBadge = `<span class="pill" id="batchStatus-${idx}" style="color: var(--primary); border-color: rgba(6,182,212,0.45);">⚙️ ${_escBatchHtml(txt)}</span>`;
+    } else if (item.status === "done" && item.result) {
+      const r = item.result;
+      previewHtml = `<img class="gallery-thumb" src="${r.output_url}?t=${Date.now()}" alt="${_escBatchHtml(r.output_filename)}" style="height: 120px; width: 100%; object-fit: cover; cursor: pointer;" onclick="openLightbox('${r.output_url}')">`;
+      statusBadge = `<a class="pill" href="${r.download_url}" download="${_escBatchHtml(r.output_filename)}" style="color: var(--accent-emerald); border-color: rgba(16,185,129,0.45); text-decoration: none;">✓ ${r.elapsed_seconds}s • ⬇️</a>`;
+    } else if (item.status === "error") {
+      statusBadge = `<span class="pill" id="batchStatus-${idx}" style="color: #ef4444; border-color: rgba(239,68,68,0.45);" title="${_escBatchHtml(item.error)}">✕ ${_trBatch("Error", "Lỗi")}</span>`;
+    } else if (item.status === "stopped") {
+      statusBadge = `<span class="pill" id="batchStatus-${idx}">${_trBatch("⏹ Stopped", "⏹ Đã dừng")}</span>`;
+    }
+
+    const displayName = (item.status === "done" && item.result) ? item.result.output_filename : file.name;
     card.innerHTML = `
-      <div style="height: 140px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.4); font-size: 13px; color: var(--text-dim);">
-        ${file.name}
-      </div>
+      ${previewHtml}
       <div class="gallery-card-body">
-        <div>
-          <div class="gallery-title">${file.name}</div>
-          <div class="gallery-date">${(file.size / 1024 / 1024).toFixed(2)} MB</div>
+        <div style="min-width: 0;">
+          <div class="gallery-title" title="${_escBatchHtml(item.relPath || file.name)}">${_escBatchHtml(displayName)}</div>
+          <div class="gallery-date">${(file.size / 1024 / 1024).toFixed(2)} MB${item.relDir ? ` • ${_escBatchHtml(item.relDir)}` : ""}</div>
         </div>
-        <span class="pill" id="batchStatus-${idx}">Đang chờ</span>
+        ${statusBadge}
       </div>
     `;
     grid.appendChild(card);
@@ -717,47 +905,171 @@ function renderBatchGrid() {
 }
 
 async function startBatchProcessing() {
-  if (batchFilesQueue.length === 0) return;
+  if (batchQueueItems.length === 0 || upscaleBatchBusy) return;
   const btnStart = document.getElementById("btnStartBatch");
-  btnStart.disabled = true;
+  upscaleBatchBusy = true;
+  upscaleBatchStopRequested = false;
+  if (btnStart) btnStart.disabled = true;
 
   const selectedModel = document.querySelector("input[name='model']:checked")?.value || "realesrgan-x4plus";
   const selectedColor = document.querySelector("input[name='color_mode']:checked")?.value || "ycbcr";
+  const outputFormat = document.getElementById("outputFormat")?.value || "png";
+  const glassMode = document.getElementById("chkGlassEnhancement")?.checked ?? true;
+  const namingMode = document.getElementById("upscaleNamingMode")?.value || "keep";
+  const outputSuffix = document.getElementById("upscaleOutputSuffix")?.value || "_4k";
 
-  for (let i = 0; i < batchFilesQueue.length; i++) {
-    const file = batchFilesQueue[i];
-    const statusEl = document.getElementById(`batchStatus-${i}`);
-    if (statusEl) {
-      statusEl.textContent = "Đang xử lý...";
-      statusEl.style.color = "var(--primary)";
+  const total = batchQueueItems.length;
+  const startTime = performance.now();
+  let okCount = 0;
+  let errCount = 0;
+
+  batchQueueItems.forEach(it => {
+    it.status = "pending";
+    it.stepEn = "";
+    it.stepVi = "";
+    it.result = null;
+    it.error = null;
+  });
+  renderBatchGrid();
+
+  const folderLbl = window.StudioBatchHelpers
+    ? window.StudioBatchHelpers.summarizeFolderLabel(batchQueueItems)
+    : "";
+
+  const setProgress = (patch) => {
+    upscaleBatchProgressState = Object.assign(
+      {
+        active: true,
+        completed: okCount,
+        total,
+        pct: 0,
+        titleEn: `Batch AI Upscale (${selectedTargetRes.toUpperCase()})`,
+        titleVi: `Nâng Cấp AI Hàng Loạt (${selectedTargetRes.toUpperCase()})`,
+        stepEn: "",
+        stepVi: "",
+        finished: false,
+        hasError: false,
+      },
+      upscaleBatchProgressState || {},
+      patch
+    );
+    renderBatchProgressBox();
+  };
+
+  for (let i = 0; i < total; i++) {
+    if (upscaleBatchStopRequested) {
+      for (let j = i; j < total; j++) batchQueueItems[j].status = "stopped";
+      break;
     }
 
+    const item = batchQueueItems[i];
+    const sessionId = `upb_${Date.now().toString(36)}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+    item.status = "running";
+    item.stepEn = "Initializing...";
+    item.stepVi = "Đang khởi tạo...";
+    renderBatchGrid();
+
+    const basePct = (i / total) * 100;
+    const span = 100 / total;
+    setProgress({
+      completed: i,
+      pct: basePct + span * 0.05,
+      stepEn: `Image ${i + 1}/${total} (${item.file.name}) — Initializing AI...`,
+      stepVi: `Ảnh ${i + 1}/${total} (${item.file.name}) — Đang khởi tạo AI...`,
+    });
+
+    const pollTimer = setInterval(async () => {
+      try {
+        const pRes = await fetch(`/api/progress/${sessionId}`);
+        if (!pRes.ok) return;
+        const pData = await pRes.json();
+        const frac = Math.max(0, Math.min(1, (pData.pct || 0) / 100));
+        let sEn = "Upscaling...";
+        let sVi = "Đang nâng cấp...";
+        if (pData.step === "saving") {
+          sEn = "Saving output file...";
+          sVi = "Đang lưu tệp đầu ra...";
+        } else if (pData.current > 0 && pData.total > 0) {
+          sEn = `Upscaling tile ${pData.current}/${pData.total}`;
+          sVi = `Nâng cấp mảnh ${pData.current}/${pData.total}`;
+        }
+        item.stepEn = sEn;
+        item.stepVi = sVi;
+        const stEl = document.getElementById(`batchStatus-${i}`);
+        if (stEl) stEl.textContent = `⚙️ ${_trBatch(sEn, sVi)}`;
+        setProgress({
+          completed: i,
+          pct: basePct + span * frac,
+          stepEn: `Image ${i + 1}/${total} (${item.file.name}) — ${sEn}`,
+          stepVi: `Ảnh ${i + 1}/${total} (${item.file.name}) — ${sVi}`,
+        });
+      } catch (_) {}
+    }, 450);
+
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", item.file);
     formData.append("model_key", selectedModel);
     formData.append("target_mode", selectedTargetRes);
     formData.append("color_mode", selectedColor);
+    formData.append("output_format", outputFormat);
+    formData.append("glass_mode", glassMode ? "true" : "false");
+    formData.append("naming_mode", namingMode);
+    formData.append("output_suffix", outputSuffix);
+    formData.append("rel_dir", item.relDir || "");
+    formData.append("client_session_id", sessionId);
 
     try {
       const res = await fetch("/api/upscale", { method: "POST", body: formData });
-      if (res.ok) {
-        if (statusEl) {
-          statusEl.textContent = "Hoàn thành 4K ✓";
-          statusEl.style.color = "var(--accent-emerald)";
-        }
-      } else {
-        if (statusEl) {
-          statusEl.textContent = "Lỗi";
-          statusEl.style.color = "#ef4444";
-        }
-      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Upscale failed");
+      item.status = "done";
+      item.result = data;
+      okCount++;
     } catch (e) {
-      if (statusEl) statusEl.textContent = "Lỗi kết nối";
+      item.status = "error";
+      item.error = e.message || String(e);
+      errCount++;
+    } finally {
+      clearInterval(pollTimer);
     }
+
+    renderBatchGrid();
+    setProgress({ completed: i + 1, pct: ((i + 1) / total) * 100 });
   }
 
-  btnStart.disabled = false;
-  alert("Đã hoàn tất xử lý danh sách ảnh hàng loạt! Bạn có thể vào tab Lịch Sử Xuất Ảnh để tải về.");
+  const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+  const outDest = folderLbl ? `outputs/${folderLbl}/` : "outputs/";
+  if (upscaleBatchStopRequested) {
+    setProgress({
+      active: false,
+      finished: true,
+      hasError: errCount > 0,
+      completed: okCount + errCount,
+      stepEn: `⏹ Stopped: ${okCount}/${total} completed in ${elapsed}s (Errors: ${errCount}) → ${outDest}`,
+      stepVi: `⏹ Đã dừng: hoàn tất ${okCount}/${total} ảnh trong ${elapsed}s (Lỗi: ${errCount}) → ${outDest}`,
+    });
+  } else {
+    setProgress({
+      active: false,
+      finished: true,
+      hasError: errCount > 0,
+      completed: total,
+      pct: 100,
+      stepEn: `✓ Completed ${okCount}/${total} images in ${elapsed}s (Errors: ${errCount}) → Saved to ${outDest}`,
+      stepVi: `✓ Hoàn tất ${okCount}/${total} ảnh trong ${elapsed}s (Lỗi: ${errCount}) → Đã lưu tại ${outDest}`,
+    });
+  }
+
+  upscaleBatchBusy = false;
+  upscaleBatchStopRequested = false;
+  if (btnStart) btnStart.disabled = false;
+  renderBatchProgressBox();
+  if (typeof window.showAppToast === "function") {
+    window.showAppToast(
+      _trBatch(`Upscaled ${okCount}/${total} images in ${elapsed}s!`, `Đã nâng cấp xong ${okCount}/${total} ảnh (${elapsed}s)!`),
+      errCount > 0 ? "warning" : "success"
+    );
+  }
 }
 
 // 8. Tải danh sách Gallery Lịch Sử
